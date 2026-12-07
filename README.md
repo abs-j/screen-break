@@ -13,11 +13,14 @@ Every 20 minutes of real screen time you get a break, rotating **30 seconds for 
 | Platform | Folder | Status |
 |---|---|---|
 | macOS 13+ (menu bar app) | [`ScreenBreak/`](ScreenBreak) | 2.0, full feature set above |
-| Android | [`ScreenBreakAndroid/`](ScreenBreakAndroid) | 1.x engine (20 s eye break, no coach yet) |
+| Android 12+ | [`ScreenBreakAndroid/`](ScreenBreakAndroid) | 1.2, APK in Releases (20 s eye break, no coach yet) |
 
-## Download (macOS)
+## Download
 
-Get **[ScreenBreak-2.0.0.dmg](https://github.com/abs-j/screen-break/releases/latest)** from Releases, drag it to Applications, then right-click the app and choose Open on first launch (it is not notarized).
+From **[Releases](https://github.com/abs-j/screen-break/releases/latest)**:
+
+- **Mac:** `ScreenBreak-2.0.0.dmg`. Drag it to Applications, then right-click the app and choose Open on first launch (it is not notarized).
+- **Android 12+:** `ScreenBreak-Android-1.2.0.apk`. Open it on your phone and allow the install. Then grant "Display over other apps" in the app. Not on the Play Store.
 
 ## Build from source (macOS)
 

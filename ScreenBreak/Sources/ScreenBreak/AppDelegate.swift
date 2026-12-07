@@ -44,10 +44,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if let i = CommandLine.arguments.firstIndex(of: "--demo"), i + 1 < CommandLine.arguments.count,
            let kind = BreakKind(rawValue: CommandLine.arguments[i + 1]) {
             demoMode = true
+            // Optional length after the kind, e.g. `--demo mindful 30`.
+            let args = CommandLine.arguments
+            let demoSeconds = i + 2 < args.count ? max(3, Int(args[i + 2]) ?? 5) : 5
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 var ctx = CoachContext(hour: Calendar.current.component(.hour, from: Date()), minutesSinceMove: 75)
                 ctx.rotation = Int.random(in: 0..<8)
-                self?.overlay.show(seconds: 5, content: BreakContent(
+                self?.overlay.show(seconds: demoSeconds, content: BreakContent(
                     kind: kind, suggestion: Coach.suggest(kind, ctx), progress: Tips.progress(taken: 3),
                     streak: Tips.streak(4, best: 9), run: 4, snoozeLabel: Snooze.label(kind), skippedText: nil))
             }

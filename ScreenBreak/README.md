@@ -57,7 +57,7 @@ Requires macOS 13+ and the Swift toolchain (Command Line Tools is enough; Xcode 
 
 The tests drive the timer engine with a fake clock, so they cover the session order, typing-pause wait, call, away, snooze, streak, coach and stats rules without waiting in real time. They do not cover the UI, notifications or the overlay.
 
-To preview a break screen with a 5 second countdown (it does not touch your stats), run one of `eye`, `mindful` or `stretch`:
+To preview a break screen (it does not touch your stats), run one of `eye`, `mindful` or `stretch`. The countdown is 5 seconds unless you add a length, such as `--demo mindful 30`:
 
 ```bash
 pkill -x ScreenBreak; open build/ScreenBreak.app --args --demo eye
