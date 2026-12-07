@@ -15,7 +15,11 @@ Every 20 minutes of real screen time you get a break, rotating **30 seconds for 
 | macOS 13+ (menu bar app) | [`ScreenBreak/`](ScreenBreak) | 2.0, full feature set above |
 | Android | [`ScreenBreakAndroid/`](ScreenBreakAndroid) | 1.x engine (20 s eye break, no coach yet) |
 
-## Quick start (macOS)
+## Download (macOS)
+
+Get **[ScreenBreak-2.0.0.dmg](https://github.com/abs-j/screen-break/releases/latest)** from Releases, drag it to Applications, then right-click the app and choose Open on first launch (it is not notarized).
+
+## Build from source (macOS)
 
 ```bash
 cd ScreenBreak
