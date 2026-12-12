@@ -6,3 +6,7 @@
 **/.kotlin/
 **/local.properties
 *.keystore
+
+*.jks
+*.p12
+*.mobileprovision

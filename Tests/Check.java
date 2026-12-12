@@ -1,0 +1,78 @@
+package local.screenbreak.fresh;
+public class Check {
+    public static void main(String[] args){
+        Cycle c=new Cycle();
+        c.advance(100,false,false);c.advance(100,true,true);
+        assert c.left==1200;
+        for(int d:new int[]{30,60,120}){
+            c.advance(1170,true,false);assert c.left==30 && !c.resting;
+            c.advance(30,true,false);assert c.resting && c.left==d;
+            c.advance(10,true,true);assert c.left==d;
+            c.postpone();c.advance(300,true,false);c.postpone();
+            assert c.resting && c.left==d*1.5;
+            c.advance(c.left,false,false);assert !c.delayed && !c.resting;
+        }
+        assert c.index==0;
+        c.start();c.finish(false);c.start();c.finish(false);
+        assert c.misses==2;
+        c.postpone();c.start();assert c.left==180;
+        c.finish(true);assert c.misses==0;
+        Cycle custom=new Cycle();
+        custom.advance(1139,true,false);
+        assert !custom.warning(60);
+        custom.advance(1,true,false);
+        assert custom.warning(60)&&!custom.warning(30);
+        custom.configure(25,new int[]{45,90,150},2,100);
+        assert custom.left==360;
+        custom.start();
+        assert custom.left==45&&!custom.warning(60);
+        custom.postpone();
+        assert custom.left==120;
+        custom.advance(120,true,false);
+        assert custom.left==90;
+        custom.finish(true);
+        assert custom.left==1500&&custom.length()==90;
+        custom.start();
+        custom.configure(10,new int[]{12,15,20},1,0);
+        assert custom.left==90;
+        custom.finish(true);
+        assert custom.left==600&&custom.length()==20;
+        Cycle live=new Cycle();
+        live.start();live.finish(false);live.postpone();
+        Cycle demo=live.preview(60);
+        assert demo.warning(60)&&demo.index==1&&!demo.delayed;
+        demo.start();
+        assert demo.left==5;
+        demo.advance(5,true,false);
+        live.preview(15).postpone();
+        assert live.misses==1&&live.left==300&&live.delayed&&live.index==1;
+        Cycle restart=new Cycle();
+        restart.configure(37,new int[]{12,23,34},3,50);
+        restart.start();restart.finish(false);restart.postpone();restart.restartSession();
+        assert restart.left==2220&&restart.index==1&&restart.misses==1;
+        assert !restart.resting&&!restart.delayed&&restart.length()==23;
+        restart.start();restart.restartSession();
+        assert !restart.resting&&restart.left==2220&&restart.index==1;
+        System.out.println("Android session reset passed");
+        Cycle smart=new Cycle();
+        java.util.List<Boolean> events=new java.util.ArrayList<>();
+        smart.recorded=events::add;
+        smart.advance(30,true,false);smart.away(299);assert smart.left==1170;
+        smart.away(300);assert smart.left==1200;
+        smart.advance(1199,true,false);
+        for(int j=0;j<90;j++)smart.advance(1,true,false,true);
+        assert !smart.resting;
+        smart.advance(1,true,false,true);assert smart.resting;
+        smart.finish(false);
+        Cycle sample=smart.preview(60);sample.start();sample.finish(true);
+        assert events.equals(java.util.Arrays.asList(false));
+        smart.advance(1199,true,false);smart.advance(1,true,false,true);
+        smart.advance(1,true,false);assert smart.resting;
+        smart.postpone();smart.away(600);assert smart.left==300&&smart.delayed;
+        smart.start();smart.finish(true);
+        assert events.equals(java.util.Arrays.asList(false,true))&&smart.misses==0;
+        System.out.println("Android reset, grace and result tests passed");
+        System.out.println("Android preview isolation passed");
+        System.out.println("Android cycle and timing customization passed");
+    }
+}
