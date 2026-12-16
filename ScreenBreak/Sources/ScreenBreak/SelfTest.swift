@@ -223,7 +223,11 @@ func runSelfTest() -> Bool {
         check("no skips, no summary", Stats.skippedSummary(Stats.today(t0)) == nil)
         Stats.record(.eye, .skipped, on: t0); Stats.record(.stretch, .skipped, on: t0)
         check("skipped summary lists what was skipped",
-              Stats.skippedSummary(Stats.today(t0)) == "Skipped today: 1 eye, 1 move. This one is a fresh chance.") }
+              Stats.skippedSummary(Stats.today(t0)) == "Skipped today: 1 eye, 1 move. This one is a fresh chance.")
+        Stats.record(.mindful, .taken, on: t0)
+        let after = Stats.today(t0)
+        check("successful break clears missed breaks",
+              after.eyeSkipped == 0 && after.mindfulSkipped == 0 && after.stretchSkipped == 0 && Stats.skippedSummary(after) == nil) }
 
     do { for k in ["streak", "bestStreak"] { Stats.store.removeObject(forKey: k) }
         for _ in 0..<4 { Stats.record(.eye, .taken, on: t0) }
@@ -242,6 +246,31 @@ func runSelfTest() -> Bool {
         for _ in 0..<70 { d.addTimeInterval(86_400); Stats.record(.eye, .taken, on: d) }
         let kept = (try? JSONDecoder().decode([String: DayStats].self, from: Stats.store.data(forKey: "dayStats") ?? Data()))?.count
         check("stats keep only the last 60 days", kept == 60) }
+
+    // MARK: Combined enhancements (Pre-break pill, fullscreen deferral, Coach likes)
+    do { var t = t0; let e = fresh(waitForPause: false)
+        check("default pre-break countdown is 30 seconds", Prefs.preBreakPillSeconds == 30)
+        active(e, &t, gap - 35)
+        check("pre-break pill not shown before 30s window", e.preBreakRemaining == nil)
+        active(e, &t, 10)
+        check("pre-break pill shown within 30s window", Int((e.preBreakRemaining ?? 0).rounded()) == 25 && e.canSnoozeUpcoming)
+        UserDefaults.standard.set(60, forKey: "preBreakPillSeconds")
+        let e60 = fresh(waitForPause: false)
+        UserDefaults.standard.set(60, forKey: "preBreakPillSeconds")
+        active(e60, &t, gap - 50)
+        check("pre-break pill adjustable to 1 minute before start", Int((e60.preBreakRemaining ?? 0).rounded()) == 50)
+        e.snoozeUpcoming()
+        check("snoozing from pre-break pill delays break", e.snoozed && !e.isOnBreak && !e.canSnoozeUpcoming) }
+
+    do { var t = t0; let e = fresh(waitForPause: false)
+        active(e, &t, gap - 1)
+        t.addTimeInterval(1); e.step(now: t, idle: 0, dt: 1, fullscreen: true)
+        check("fullscreen app defers break cleanly", e.held && e.heldByFullscreen && !e.isOnBreak)
+        active(e, &t, 1)
+        check("break opens once fullscreen ends", e.isOnBreak && !e.heldByFullscreen) }
+
+    do { let liked = Coach.suggest(.eye, CoachContext(hour: 10, liked: ["eye.circles"], disliked: ["eye.far", "eye.blink"]))
+        check("coach prioritizes liked and avoids disliked", liked.activity.id == "eye.circles") }
 
     UserDefaults.standard.removePersistentDomain(forName: suite)
     Prefs.reset()

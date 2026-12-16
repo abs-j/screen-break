@@ -1,10 +1,12 @@
 package com.screenbreak
 
+import kotlin.math.roundToInt
+
 /** The breaks of a session, in the order they come round. */
-enum class Kind(val title: String) {
-    EYE("Eye break"),
-    MINDFUL("Mindfulness break"),
-    STRETCH("Stretch and water break"),
+enum class Kind(val title: String, val short: String) {
+    EYE("Eye break", "eyes"),
+    MINDFUL("Mindfulness break", "mind"),
+    STRETCH("Stretch and water break", "move"),
 }
 
 enum class Outcome { TAKEN, SKIPPED }
@@ -12,7 +14,7 @@ enum class Outcome { TAKEN, SKIPPED }
 data class EngineConfig(
     /** Screen time before each break. */
     val intervalSec: Int = 20 * 60,
-    val eyeSec: Int = 20,
+    val eyeSec: Int = 30,
     val mindfulSec: Int = 60,
     val stretchSec: Int = 2 * 60,
     /** Time away long enough that the next session starts over from the eye break. */
@@ -21,6 +23,10 @@ data class EngineConfig(
     val stretchResetSec: Int = 5 * 60,
     /** How long the one allowed snooze lasts. */
     val snoozeSec: Int = 5 * 60,
+    /** A snoozed break returns this much longer. */
+    val snoozePenalty: Double = 1.5,
+    /** Seconds before break opens to show the pre-break countdown pill (0 = off). */
+    val preBreakPillSec: Int = 30,
     /** Smart mode: the timer pauses when there has been no touch and no video for [idleSec]. */
     val smart: Boolean = false,
     val idleSec: Int = 120,
@@ -33,11 +39,19 @@ data class EngineConfig(
 }
 
 object Snooze {
-    fun label(minutes: Int): String = "Snooze $minutes min"
+    fun label(minutes: Int, snoozedSec: Int): String =
+        "Snooze $minutes min · comes back as ${durationLabel(snoozedSec)}"
 }
 
 /** "0:20" */
 fun breakClock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+fun durationLabel(seconds: Int): String {
+    if (seconds >= 60 && seconds % 60 == 0) {
+        return if (seconds == 60) "1 minute" else "${seconds / 60} minutes"
+    }
+    return "$seconds seconds"
+}
 
 fun interface BreakEvents {
     fun due(kind: Kind)
@@ -48,10 +62,10 @@ interface StatsSink {
 }
 
 /**
- * Runs the session with the same rules as the Mac app: screen time, an eye break, screen time, a mindfulness
- * break, screen time, a stretch and water break, and round again. A break counts down to zero and stays open
- * until it is answered, and the next stretch of screen time only starts then. All decisions take the clock as
- * an argument so they can be tested without waiting.
+ * Runs the session with the same rules as the Mac app: screen time, a 30 s eye break, screen time,
+ * a 1 min mindfulness break, screen time, a 2 min stretch and water break, and round again.
+ * A break counts down to zero and waits unless auto-resume is enabled, and the next stretch of
+ * screen time only starts then. All decisions take the clock as an argument so they can be unit-tested.
  */
 class BreakEngine(
     private val config: () -> EngineConfig,
@@ -88,15 +102,39 @@ class BreakEngine(
     /** A break is open right now (not snoozed or waiting for a call). Screen time does not accumulate until it is answered. */
     val isOnBreak: Boolean get() = pending != null && !snoozed && !held
     val canSnooze: Boolean get() = isOnBreak && !snoozeUsed
+    val canSnoozeUpcoming: Boolean get() = !isOnBreak && !snoozeUsed && pending == null
     val remainingSec: Double get() = (config().intervalSec - elapsed).coerceAtLeast(0.0)
     /** Time left on an active snooze, for display. Null when nothing is snoozed. */
     val snoozeRemainingSec: Double? get() = if (snoozed) remainingSec else null
+
+    /** Effective duration of [kind] in seconds, including snooze penalty when snoozed. */
+    fun breakLengthSec(kind: Kind): Int {
+        val c = config()
+        val factor = if (snoozeUsed) c.snoozePenalty else 1.0
+        return (c.duration(kind) * factor).roundToInt()
+    }
+
+    /** Pre-break countdown seconds when inside the configured lead window, else null. */
+    val preBreakRemainingSec: Double?
+        get() {
+            val lead = config().preBreakPillSec
+            if (lead <= 0 || isOnBreak || held || paused || !screenOn || isIdle) return null
+            val rem = remainingSec
+            return if (rem > 0.0 && rem <= lead) rem else null
+        }
 
     /** Seconds left on the open break, zero once it is ready to be ended. Null when no break is open. */
     fun breakRemainingSec(nowMs: Long): Int? {
         val kind = pending
         if (kind == null || !isOnBreak) return null
-        return Math.ceil(config().duration(kind) - (nowMs - pendingSinceMs) / 1000.0).toInt().coerceAtLeast(0)
+        return Math.ceil(breakLengthSec(kind) - (nowMs - pendingSinceMs) / 1000.0).toInt().coerceAtLeast(0)
+    }
+
+    /** Exact milliseconds left on the open break for smooth animations. */
+    fun breakRemainingMs(nowMs: Long): Long? {
+        val kind = pending
+        if (kind == null || !isOnBreak) return null
+        return (breakLengthSec(kind) * 1000L - (nowMs - pendingSinceMs)).coerceAtLeast(0L)
     }
 
     /** A touch was seen. Smart mode treats it as activity. */
@@ -162,7 +200,7 @@ class BreakEngine(
         if (isOnBreak) {
             if (!inCall) return
             // A call came in: a finished break is done, an unfinished one starts again after the call.
-            if (breakRemainingSec(nowMs) == 0) resolve(Outcome.TAKEN, c.duration(nextKind))
+            if (breakRemainingSec(nowMs) == 0) resolve(Outcome.TAKEN, breakLengthSec(nextKind))
             else { held = true; elapsed = c.intervalSec.toDouble() }
             return
         }
@@ -207,7 +245,7 @@ class BreakEngine(
     fun complete(nowMs: Long) {
         lastNowMs = nowMs
         val kind = pending ?: return
-        val spent = ((nowMs - pendingSinceMs) / 1000).toInt().coerceIn(0, config().duration(kind))
+        val spent = ((nowMs - pendingSinceMs) / 1000).toInt().coerceIn(0, breakLengthSec(kind))
         resolve(Outcome.TAKEN, spent)
         answered(nowMs)
     }
@@ -221,6 +259,16 @@ class BreakEngine(
     /** Delay an open break. A break can be snoozed only once; a second request is ignored. */
     fun snooze(nowMs: Long) {
         if (!canSnooze) return
+        snoozeUsed = true
+        snoozed = true
+        elapsed = (config().intervalSec - config().snoozeSec).coerceAtLeast(0).toDouble()
+        answered(nowMs)
+    }
+
+    /** Snooze an upcoming break from the pre-break countdown pill before it opens. */
+    fun snoozeUpcoming(nowMs: Long) {
+        if (!canSnoozeUpcoming) return
+        pending = nextKind
         snoozeUsed = true
         snoozed = true
         elapsed = (config().intervalSec - config().snoozeSec).coerceAtLeast(0).toDouble()

@@ -3,7 +3,14 @@ import SwiftUI
 
 final class OverlayModel: ObservableObject {
     @Published var remaining: Int
-    init(_ remaining: Int) { self.remaining = remaining }
+    @Published var suggestion: Suggestion
+    let endAt: Date
+
+    init(_ remaining: Int, endAt: Date, suggestion: Suggestion) {
+        self.remaining = remaining
+        self.endAt = endAt
+        self.suggestion = suggestion
+    }
 }
 
 /// What a break screen says.
@@ -17,72 +24,84 @@ struct BreakContent {
     var skippedText: String?
 }
 
-/// A circle that grows on the in-breath and shrinks on the out-breath.
-struct BreathPacer: View {
-    let phases: [Breath.Phase]
-    let color: Color
-    @State private var start = Date()
-
-    var body: some View {
-        TimelineView(.animation) { ctx in
-            let (phase, scale) = state(at: ctx.date.timeIntervalSince(start))
-            ZStack {
-                Circle().stroke(color.opacity(0.25), lineWidth: 2).frame(width: 150, height: 150)
-                Circle().fill(color.opacity(0.22)).frame(width: 150, height: 150).scaleEffect(scale)
-                Text(phase).font(.system(size: 17, weight: .medium)).foregroundStyle(.white.opacity(0.9))
-            }
-        }
-        .frame(height: 160)
-    }
-
-    /// The current phase label and an eased circle size.
-    private func state(at t: TimeInterval) -> (String, Double) {
-        let cycle = phases.reduce(0) { $0 + $1.seconds }
-        var x = t.truncatingRemainder(dividingBy: cycle)
-        var from = phases.last!.scale
-        for p in phases {
-            if x < p.seconds {
-                let k = x / p.seconds
-                let eased = 0.5 - cos(k * .pi) / 2
-                return (p.label, from + (p.scale - from) * eased)
-            }
-            x -= p.seconds
-            from = p.scale
-        }
-        return (phases[0].label, phases[0].scale)
-    }
-}
-
-/// Skipping takes a deliberate three-second hold, so it is never a reflex.
+/// Skipping takes a deliberate press-and-hold, so it is never a reflex.
 struct HoldToSkip: View {
     let run: Int
+    let holdSeconds: Double
+    let onEarlyRelease: () -> Void
     let action: () -> Void
+
     @State private var progress = 0.0
-    private let hold = 3.0
+    @State private var holding = false
+    @State private var timer: Timer?
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(.white.opacity(0.08))
-            Capsule().fill(Color.orange.opacity(0.45))
-                .frame(width: 200 * progress)
-            Text(progress > 0 ? "Keep holding to skip…" : run > 1 ? "Hold to skip · ends your run of \(run)" : "Hold to skip")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .frame(width: 200)
+        Text(holding ? "Keep holding…" : "Hold to skip")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.white.opacity(0.62))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .background(
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.06))
+                    GeometryReader { geo in
+                        Capsule()
+                            .fill(Color.orange.opacity(0.42))
+                            .frame(width: geo.size.width * progress)
+                    }
+                }
+            )
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !holding { startHold() }
+                    }
+                    .onEnded { _ in
+                        endHold()
+                    }
+            )
+            .onDisappear { cancelHold() }
+            .help("Press and hold for \(Int(holdSeconds)) seconds to skip this break")
+    }
+
+    private func startHold() {
+        holding = true
+        progress = 0
+        timer?.invalidate()
+        let step = 1.0 / 60.0
+        let t = Timer.scheduledTimer(withTimeInterval: step, repeats: true) { _ in
+            guard holding else { return }
+            progress = min(1.0, progress + step / max(1.0, holdSeconds))
+            if progress >= 1.0 {
+                cancelHold()
+                action()
+            }
         }
-        .frame(width: 200, height: 32)
-        .clipShape(Capsule())
-        .contentShape(Capsule())
-        .onLongPressGesture(minimumDuration: hold, maximumDistance: 40, pressing: { down in
-            withAnimation(down ? .linear(duration: hold) : .easeOut(duration: 0.25)) { progress = down ? 1 : 0 }
-        }, perform: action)
-        .help("Press and hold for 3 seconds to skip this break")
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func endHold() {
+        guard holding else { return }
+        let done = progress >= 1.0
+        cancelHold()
+        if !done { onEarlyRelease() }
+    }
+
+    private func cancelHold() {
+        holding = false
+        progress = 0
+        timer?.invalidate()
+        timer = nil
     }
 }
 
-/// The full-screen break. It counts down to zero, then waits for a click anywhere.
+/// A calm, spacious full-screen break overlay.
 struct BreakView: View {
     @ObservedObject var model: OverlayModel
+    let isPrimaryScreen: Bool
     let total: Int
     let content: BreakContent
     let end: () -> Void
@@ -90,10 +109,12 @@ struct BreakView: View {
     let skip: () -> Void
     let turnOffScreen: () -> Void
 
+    @State private var earlyReleaseHint: String?
+    @State private var breathStart = Date()
+
     private var over: Bool { model.remaining <= 0 }
-    private var activity: Activity { content.suggestion.activity }
+    private var activity: Activity { model.suggestion.activity }
     private let green = Color(red: 0.56, green: 0.87, blue: 0.64)
-    private let blue = Color(red: 0.54, green: 0.71, blue: 0.97)
 
     private var accent: Color {
         switch content.kind {
@@ -105,75 +126,191 @@ struct BreakView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.97)
-            RadialGradient(colors: [accent.opacity(0.16), .clear], center: .center, startRadius: 0, endRadius: 700)
-            VStack(spacing: 18) {
-                Label(Tips.headline(content.kind), systemImage: content.kind.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text(activity.title)
-                    .font(.system(size: 40, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                Text(activity.steps)
-                    .font(.system(size: 20))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 620)
-                Text(activity.why)
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 560)
-                if let reason = content.suggestion.reason {
-                    Label(reason, systemImage: "sparkles")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(accent.opacity(0.9))
-                }
-                if content.kind == .stretch {
-                    Label("Fill up your glass and drink some water", systemImage: "drop.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(blue)
-                }
-                if let phases = activity.pacer, !over {
-                    BreathPacer(phases: phases, color: accent)
-                }
-                Text(breakClock(model.remaining))
-                    .font(.system(size: activity.pacer == nil ? 110 : 64, weight: .thin, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(over ? green : .white)
-                ProgressView(value: Double(min(total, total - model.remaining)), total: Double(max(total, 1)))
-                    .tint(over ? green : accent)
-                    .frame(width: 360)
-                Text(over ? Tips.finished(content.kind) : " ")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(green)
-                HStack(spacing: 14) {
-                    if content.kind == .stretch { Button("Turn off screen", action: turnOffScreen) }
-                    if let label = content.snoozeLabel { Button(label, action: snooze) }
-                    HoldToSkip(run: content.run, action: skip)
-                }
-                .controlSize(.large)
-                // Kept in place, so nothing jumps when the countdown ends.
-                .opacity(over ? 0 : 1)
-                .disabled(over)
-                VStack(spacing: 4) {
-                    if let streak = content.streak {
-                        Label(streak, systemImage: "flame").foregroundStyle(accent.opacity(0.85))
-                    }
-                    Text(content.progress).foregroundStyle(.white.opacity(0.55))
-                    if let skipped = content.skippedText {
-                        Text(skipped).foregroundStyle(Color.orange.opacity(0.85))
-                    }
-                }
-                .font(.system(size: 14))
+            LinearGradient(
+                colors: [
+                    Color(red: 0.03, green: 0.05, blue: 0.08).opacity(0.95),
+                    Color(red: 0.05, green: 0.09, blue: 0.13).opacity(0.96)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            RadialGradient(
+                colors: [accent.opacity(0.11), .clear],
+                center: .center,
+                startRadius: 20,
+                endRadius: 560
+            )
+
+            if isPrimaryScreen {
+                primaryBody
+            } else {
+                secondaryBody
             }
-            .padding(40)
-            .foregroundStyle(.white)
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture { if over { end() } }
         .environment(\.colorScheme, .dark)
+    }
+
+    private var primaryBody: some View {
+        VStack(spacing: 28) {
+            Spacer()
+
+            Text(Tips.headline(content.kind))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(accent.opacity(0.85))
+                .tracking(0.4)
+
+            unifiedCountdownRing
+
+            VStack(spacing: 10) {
+                Text(activity.title)
+                    .font(.system(size: 30, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.94))
+                    .multilineTextAlignment(.center)
+
+                Text(activity.steps)
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(.white.opacity(0.68))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .frame(maxWidth: 500)
+            }
+
+            if over {
+                Text(Prefs.autoResumeAfterBreak ? "Rest complete…" : Tips.finished(content.kind))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(green)
+            } else if let hint = earlyReleaseHint {
+                Text(hint)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.55))
+            } else {
+                Text(" ")
+                    .font(.system(size: 13))
+            }
+
+            Spacer()
+
+            VStack(spacing: 14) {
+                HStack(spacing: 12) {
+                    if content.kind == .stretch {
+                        Button("Turn off screen", action: turnOffScreen)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background(Capsule().fill(.white.opacity(0.06)))
+                    }
+                    if let label = content.snoozeLabel {
+                        Button(label, action: snooze)
+                            .buttonStyle(.plain)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background(Capsule().fill(.white.opacity(0.06)))
+                    }
+                    HoldToSkip(
+                        run: content.run,
+                        holdSeconds: Prefs.holdToSkipSeconds,
+                        onEarlyRelease: {
+                            earlyReleaseHint = "Just \(breakClock(model.remaining)) left — rest a moment longer."
+                        },
+                        action: skip
+                    )
+                }
+                .opacity(over ? 0 : 1)
+                .disabled(over)
+
+                if let skipped = content.skippedText {
+                    Text(skipped)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.orange.opacity(0.75))
+                } else if let streak = content.streak {
+                    Text(streak)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.38))
+                }
+            }
+            .padding(.bottom, 16)
+        }
+        .padding(.horizontal, 44)
+        .padding(.vertical, 32)
+        .foregroundStyle(.white)
+    }
+
+    private var secondaryBody: some View {
+        VStack(spacing: 8) {
+            Text(breakClock(model.remaining))
+                .font(.system(size: 46, weight: .ultraLight, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(over ? green : .white.opacity(0.72))
+            Text(over ? "Click anywhere to continue" : "Look away from your screens")
+                .font(.system(size: 14))
+                .foregroundStyle(over ? green : .white.opacity(0.40))
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var unifiedCountdownRing: some View {
+        TimelineView(.animation) { ctx in
+            let exactRemaining = max(0.0, model.endAt.timeIntervalSince(ctx.date))
+            let smoothProgress = min(1.0, max(0.0, 1.0 - exactRemaining / Double(max(total, 1))))
+            let breath = activity.pacer.map { breathState(phases: $0, elapsed: ctx.date.timeIntervalSince(breathStart)) }
+
+            ZStack {
+                if let breath, !over {
+                    Circle()
+                        .fill(accent.opacity(0.14))
+                        .frame(width: 196, height: 196)
+                        .scaleEffect(breath.scale)
+                }
+
+                Circle()
+                    .stroke(Color.white.opacity(0.09), lineWidth: 5)
+                    .frame(width: 196, height: 196)
+
+                Circle()
+                    .trim(from: 0, to: smoothProgress)
+                    .stroke(over ? green : accent.opacity(0.85), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 196, height: 196)
+
+                VStack(spacing: 4) {
+                    Text(breakClock(model.remaining))
+                        .font(.system(size: 54, weight: .ultraLight, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(over ? green : .white)
+
+                    if let breath, !over {
+                        Text(breath.label)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(accent.opacity(0.85))
+                    }
+                }
+            }
+        }
+    }
+
+    private func breathState(phases: [Breath.Phase], elapsed: TimeInterval) -> (label: String, scale: Double) {
+        let cycle = phases.reduce(0) { $0 + $1.seconds }
+        guard cycle > 0 else { return ("", 0.7) }
+        var x = elapsed.truncatingRemainder(dividingBy: cycle)
+        var from = phases.last?.scale ?? 0.5
+        for p in phases {
+            if x < p.seconds {
+                let k = x / p.seconds
+                let eased = 0.5 - cos(k * .pi) / 2
+                return (p.label, from + (p.scale - from) * eased)
+            }
+            x -= p.seconds
+            from = p.scale
+        }
+        return (phases[0].label, phases[0].scale)
     }
 }
 
@@ -192,28 +329,45 @@ final class OverlayController {
     private var windows: [NSWindow] = []
     private var timer: Timer?
     private var model: OverlayModel?
-    private var build: ((OverlayModel) -> AnyView)?
+    private var build: ((OverlayModel, Bool) -> AnyView)?
     private var endAt = Date()
     private var screenObserver: NSObjectProtocol?
+    private var notifiedZero = false
+    private var scheduledAutoEnd = false
 
     var onEnd: (() -> Void)?
     var onSnooze: (() -> Void)?
     var onSkip: (() -> Void)?
+    var onCountdownZero: (() -> Void)?
     var isShowing: Bool { !windows.isEmpty }
 
     func show(seconds: Int, content: BreakContent) {
         guard !isShowing else { return }
-        endAt = Date().addingTimeInterval(TimeInterval(seconds))
-        model = OverlayModel(seconds)
-        build = { [weak self] model in
-            AnyView(BreakView(model: model, total: seconds, content: content,
-                              end: { [weak self] in self?.answer { self?.onEnd?() } },
-                              snooze: { [weak self] in self?.answer { self?.onSnooze?() } },
-                              skip: { [weak self] in self?.answer { self?.onSkip?() } },
-                              turnOffScreen: { Self.turnOffDisplay() }))
+        let targetEnd = Date().addingTimeInterval(TimeInterval(seconds))
+        endAt = targetEnd
+        notifiedZero = false
+        scheduledAutoEnd = false
+
+        let m = OverlayModel(
+            seconds,
+            endAt: targetEnd,
+            suggestion: content.suggestion
+        )
+        model = m
+
+        build = { [weak self] model, isPrimary in
+            AnyView(BreakView(
+                model: model,
+                isPrimaryScreen: isPrimary,
+                total: seconds,
+                content: content,
+                end: { [weak self] in self?.answer { self?.onEnd?() } },
+                snooze: { [weak self] in self?.answer { self?.onSnooze?() } },
+                skip: { [weak self] in self?.answer { self?.onSkip?() } },
+                turnOffScreen: { Self.turnOffDisplay() }
+            ))
         }
         openWindows()
-        // A break can stay open a long time, so follow displays being plugged in or removed.
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 guard let self, self.isShowing else { return }
@@ -221,14 +375,16 @@ final class OverlayController {
                 self.windows = []
                 self.openWindows()
             }
-        let t = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 
     private func openWindows() {
         guard let model, let build else { return }
+        let primary = NSScreen.main ?? NSScreen.screens.first
         for screen in NSScreen.screens {
+            let isPrimary = (screen == primary)
             let w = OverlayWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.level = .screenSaver
             w.isOpaque = false
@@ -236,7 +392,7 @@ final class OverlayController {
             w.hasShadow = false
             w.isReleasedWhenClosed = false
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-            w.contentView = ClickThroughView(rootView: build(model))
+            w.contentView = ClickThroughView(rootView: build(model, isPrimary))
             w.setFrame(screen.frame, display: true)
             w.alphaValue = 0
             w.orderFrontRegardless()
@@ -256,6 +412,17 @@ final class OverlayController {
         guard let m = model else { return }
         let remaining = max(0, Int(endAt.timeIntervalSinceNow.rounded(.up)))
         if remaining != m.remaining { m.remaining = remaining }
+
+        if remaining == 0 && !notifiedZero {
+            notifiedZero = true
+            onCountdownZero?()
+            if Prefs.autoResumeAfterBreak && !scheduledAutoEnd {
+                scheduledAutoEnd = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    self?.answer { self?.onEnd?() }
+                }
+            }
+        }
     }
 
     private func answer(_ report: () -> Void) {

@@ -39,7 +39,8 @@ final class Engine {
     var locked = false              // screen locked (only matters in active-use mode)
     private(set) var pending: BreakKind?   // a break that is due and not yet answered
     private(set) var snoozed = false
-    private(set) var held = false          // a due break is waiting for a call to end
+    private(set) var held = false          // a due break is waiting for a call or fullscreen app to end
+    private(set) var heldByFullscreen = false
     private(set) var waitingForPause = false   // a due break is waiting for you to stop typing
     private var snoozeUsed = false
     private var pendingSince = Date()
@@ -80,14 +81,15 @@ final class Engine {
         last = now
         // A long gap with no tick means the Mac slept; treat the gap as time away.
         if gap > 5 && state.awayStart == nil { state.awayStart = now.addingTimeInterval(-gap) }
+        let fullscreen = Prefs.deferFullscreenApps && CallActivity.frontmostAppFullscreen()
         step(now: now, idle: Engine.idleSeconds(), dt: min(gap, 1.5), media: Prefs.isSmart && MediaActivity.videoPlaying(),
-             inCall: CallActivity.inCall())
+             inCall: CallActivity.inCall(), fullscreen: fullscreen)
         onChange?()
     }
 
     /// `media` is true while a video is playing. In Smart mode that counts as activity, and the time since the
     /// video stopped counts too, so watching for ten minutes without touching anything is never mistaken for being away.
-    func step(now: Date, idle: TimeInterval, dt: TimeInterval, media: Bool = false, inCall: Bool = false) {
+    func step(now: Date, idle: TimeInterval, dt: TimeInterval, media: Bool = false, inCall: Bool = false, fullscreen: Bool = false) {
         lastNow = now
         let smart = Prefs.isSmart
         if smart && (media || inCall) { lastMediaAt = now }
@@ -107,13 +109,18 @@ final class Engine {
         if isOnBreak {
             guard inCall else { return }
             // A call came in: a finished break is done, an unfinished one starts again after the call.
-            if breakRemaining == 0 { resolve(.taken, seconds: length(nextKind)) } else { held = true; state.elapsed = interval }
+            if breakRemaining == 0 { resolve(.taken, seconds: length(nextKind)) } else { held = true; heldByFullscreen = false; state.elapsed = interval }
             return
         }
         if paused { return }
         state.elapsed += dt
         guard state.elapsed >= interval else { return }
-        if inCall { state.elapsed = interval; held = true; return }
+        if inCall || fullscreen {
+            state.elapsed = interval
+            held = true
+            heldByFullscreen = !inCall && fullscreen
+            return
+        }
         // Wait for a natural pause in your typing, but not past the grace period.
         if Prefs.waitForPause && idle < Prefs.naturalPauseSeconds && state.elapsed < interval + Prefs.pauseGraceSeconds {
             waitingForPause = true
@@ -121,6 +128,7 @@ final class Engine {
         }
         waitingForPause = false
         held = false
+        heldByFullscreen = false
         state.elapsed = 0
         if pending == nil { pending = nextKind; snoozeUsed = false }
         snoozed = false
@@ -181,10 +189,21 @@ final class Engine {
         state.awayStart = nil
     }
 
+    /// Snooze an upcoming break from the pre-break warning pill before it opens.
+    func snoozeUpcoming() {
+        guard !isOnBreak, !snoozeUsed, pending == nil else { return }
+        pending = nextKind
+        snoozeUsed = true
+        snoozed = true
+        waitingForPause = false
+        state.elapsed = max(0, interval - Snooze.seconds)
+        state.awayStart = nil
+    }
+
     /// Start the session over. An unanswered break counts as taken.
     func resetSession() {
         resolve(.taken)
-        state.step = 0; state.elapsed = 0; held = false
+        state.step = 0; state.elapsed = 0; held = false; heldByFullscreen = false
     }
 
     private func index(_ kind: BreakKind) -> Int { BreakKind.allCases.firstIndex(of: kind)! }
@@ -194,10 +213,19 @@ final class Engine {
     /// A break is open right now (not snoozed or waiting for a call). Screen time does not accumulate until it is answered.
     var isOnBreak: Bool { pending != nil && !snoozed && !held }
     var canSnooze: Bool { isOnBreak && !snoozeUsed }
+    var canSnoozeUpcoming: Bool { !isOnBreak && !snoozeUsed && pending == nil }
     /// Time left on the open break. Zero once it is ready to be ended. Nil when no break is open.
     var breakRemaining: TimeInterval? {
         guard isOnBreak, let kind = pending else { return nil }
         return max(0, length(kind) - lastNow.timeIntervalSince(pendingSince))
+    }
+    /// Non-nil during the configurable pre-break landing strip window before the overlay opens.
+    var preBreakRemaining: TimeInterval? {
+        let lead = TimeInterval(Prefs.preBreakPillSeconds)
+        guard lead > 0, !isOnBreak, !held, !paused, !isAway, !waitingForPause, remaining > 0, remaining <= lead else {
+            return nil
+        }
+        return remaining
     }
     /// A break is about to open: due, or within a minute of it, and nothing open yet.
     var isImminent: Bool { !isOnBreak && !held && !paused && !isAway && (waitingForPause || remaining <= 60) }

@@ -99,6 +99,11 @@ enum Stats {
         case (.stretch, .taken): s.stretchTaken += 1; s.stretchSeconds += max(0, seconds)
         case (.stretch, .skipped): s.stretchSkipped += 1
         }
+        if outcome == .taken {
+            s.eyeSkipped = 0
+            s.mindfulSkipped = 0
+            s.stretchSkipped = 0
+        }
         all[dayKey(date)] = s
         store.set(outcome == .taken, forKey: "lastOutcomeTaken")
         if outcome == .taken {
@@ -109,5 +114,11 @@ enum Stats {
         }
         for old in all.keys.sorted().dropLast(60) { all[old] = nil }
         if let data = try? JSONEncoder().encode(all) { store.set(data, forKey: key) }
+    }
+
+    static func clearAll() {
+        for k in ["dayStats", "streak", "bestStreak", "lastOutcomeTaken", "recentActivities", "likedActivities", "dislikedActivities"] {
+            store.removeObject(forKey: k)
+        }
     }
 }

@@ -5,6 +5,8 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, NSMenuDelegate {
     let engine = Engine()
     let overlay = OverlayController()
+    let pill = PreBreakPillController()
+    let chimes = ChimePlayer()
     private var item: NSStatusItem!
     private let menu = NSMenu()
     private var currentSymbol = ""
@@ -39,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         engine.onReturn = { gone in if gone >= 5 * 60 { Self.markMoved() } }
         overlay.onSnooze = { [weak self] in self?.answer { $0.snooze() } }
         overlay.onSkip = { [weak self] in self?.answer { $0.skip() } }
+        overlay.onCountdownZero = { [weak self] in
+            guard let self, Prefs.chimeEnabled else { return }
+            self.chimes.playEndChime(volume: Prefs.chimeVolume)
+        }
         engine.start()
 
         if let i = CommandLine.arguments.firstIndex(of: "--demo"), i + 1 < CommandLine.arguments.count,
@@ -48,10 +54,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             let args = CommandLine.arguments
             let demoSeconds = i + 2 < args.count ? max(3, Int(args[i + 2]) ?? 5) : 5
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                var ctx = CoachContext(hour: Calendar.current.component(.hour, from: Date()), minutesSinceMove: 75)
+                guard let self else { return }
+                var ctx = CoachContext(
+                    hour: Calendar.current.component(.hour, from: Date()),
+                    minutesSinceMove: 75,
+                    liked: Prefs.likedActivities,
+                    disliked: Prefs.dislikedActivities
+                )
                 ctx.rotation = Int.random(in: 0..<8)
-                self?.overlay.show(seconds: demoSeconds, content: BreakContent(
-                    kind: kind, suggestion: Coach.suggest(kind, ctx), progress: Tips.progress(taken: 3),
+                let suggestion = Coach.suggest(kind, ctx)
+                self.current = (kind, suggestion)
+                if Prefs.chimeEnabled { self.chimes.playStartChime(volume: Prefs.chimeVolume) }
+                self.overlay.show(seconds: demoSeconds, content: BreakContent(
+                    kind: kind, suggestion: suggestion, progress: Tips.progress(taken: 3),
                     streak: Tips.streak(4, best: 9), run: 4, snoozeLabel: Snooze.label(kind), skippedText: nil))
             }
         }
@@ -63,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // MARK: Alerts
 
     private func breakDue(_ kind: BreakKind) {
+        pill.dismiss()
         let suggestion: Suggestion
         if let c = current, c.kind == kind {
             suggestion = c.suggestion   // a snoozed break comes back with the same activity
@@ -73,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             UserDefaults.standard.set(Array(recent.suffix(12)), forKey: "recentActivities")
             current = (kind, suggestion)
         }
+        if Prefs.chimeEnabled { chimes.playStartChime(volume: Prefs.chimeVolume) }
         let today = Stats.today()
         overlay.show(seconds: Int(engine.length(kind)), content: BreakContent(
             kind: kind, suggestion: suggestion, progress: Tips.progress(taken: today.taken),
@@ -88,7 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let since = (UserDefaults.standard.object(forKey: "lastMoveAt") as? Date) ?? launchedAt
         return CoachContext(hour: Calendar.current.component(.hour, from: now),
                             recent: UserDefaults.standard.stringArray(forKey: "recentActivities") ?? [],
-                            minutesSinceMove: Int(now.timeIntervalSince(since) / 60), rotation: i)
+                            minutesSinceMove: Int(now.timeIntervalSince(since) / 60),
+                            rotation: i,
+                            liked: Prefs.likedActivities,
+                            disliked: Prefs.dislikedActivities)
     }
 
     private let launchedAt = Date()
@@ -208,7 +228,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if let breakText { nextLine.title = "\(kind.title): \(breakText)" }
         else if e.paused { nextLine.title = "Paused" }
         else if away { nextLine.title = e.isIdle ? "Idle, timer paused" : "Screen off, timer paused" }
-        else if e.held { nextLine.title = "\(kind.title) waits until your call ends" }
+        else if e.held {
+            nextLine.title = e.heldByFullscreen ? "\(kind.title) waits until fullscreen ends" : "\(kind.title) waits until your call ends"
+        }
         else if e.waitingForPause { nextLine.title = "\(kind.title) at your next pause in typing" }
         else if imminent { nextLine.title = "\(kind.title) in \(breakClock(Int(e.remaining.rounded(.up)))). Finish your thought." }
         else if let snoozeClock { nextLine.title = "Snoozed: \(kind.title.lowercased()) back in \(snoozeClock)" }
@@ -216,11 +238,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         thenLine.title = "Then: \(following.title.lowercased())"
         button.toolTip = nextLine.title
 
+        if let preRem = e.preBreakRemaining, !overlay.isShowing, !demoMode {
+            pill.showOrUpdate(
+                kind: kind,
+                remaining: preRem,
+                totalSeconds: Prefs.preBreakPillSeconds,
+                canSnooze: e.canSnoozeUpcoming,
+                startNow: { [weak self] in
+                    guard let self else { return }
+                    self.pill.dismiss()
+                    self.engine.trigger(self.engine.nextKind)
+                    self.refresh()
+                },
+                snooze: { [weak self] in
+                    guard let self else { return }
+                    self.pill.dismiss()
+                    self.engine.snoozeUpcoming()
+                    self.refresh()
+                }
+            )
+        } else if pill.isShowing {
+            pill.dismiss()
+        }
+
         let s = Stats.today()
         let stretchMins = Int((Double(s.stretchSeconds) / 60).rounded())
-        statsLines[0].title = "Eyes: \(s.eyeTaken) taken, \(s.eyeSkipped) skipped"
-        statsLines[1].title = "Mind: \(s.mindfulTaken) taken, \(s.mindfulSkipped) skipped"
-        statsLines[2].title = "Move and water: \(s.stretchTaken) taken, \(s.stretchSkipped) skipped" + (stretchMins > 0 ? ", \(stretchMins) min" : "")
+        statsLines[0].title = "Eyes: \(s.eyeTaken) taken" + (s.eyeSkipped > 0 ? ", \(s.eyeSkipped) skipped" : "")
+        statsLines[1].title = "Mind: \(s.mindfulTaken) taken" + (s.mindfulSkipped > 0 ? ", \(s.mindfulSkipped) skipped" : "")
+        statsLines[2].title = "Move and water: \(s.stretchTaken) taken" + (s.stretchSkipped > 0 ? ", \(s.stretchSkipped) skipped" : "") + (stretchMins > 0 ? ", \(stretchMins) min" : "")
         streakLine.title = Stats.streak > 0 ? "Run: \(Stats.streak) in a row (best \(Stats.bestStreak))" : "Run: start one with your next break"
         skipItem.isHidden = e.pending == nil || onBreak == 0
         snoozeItem.isHidden = e.pending == nil || onBreak == 0

@@ -2,6 +2,7 @@ package com.screenbreak
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
@@ -35,9 +36,9 @@ private class Harness(val config: EngineConfig = EngineConfig()) {
 private const val GAP = 20 * 60
 
 class BreakEngineTest {
-    @Test fun `a session is eyes, mindfulness, then stretch and water`() {
+    @Test fun `a session is 30s eyes, 1m mindfulness, then 2m stretch and water`() {
         val h = Harness(); h.on(GAP - 1); assertTrue(h.due.isEmpty())
-        h.on(1); assertEquals(20, h.left())
+        h.on(1); assertEquals(30, h.left())
         h.engine.complete(h.now); h.on(GAP); assertEquals(60, h.left())
         h.engine.complete(h.now); h.on(GAP); assertEquals(120, h.left())
         h.engine.complete(h.now); h.on(GAP)
@@ -45,13 +46,13 @@ class BreakEngineTest {
     }
 
     @Test fun `a break stops at zero and waits for a tap`() {
-        val h = Harness(); h.on(GAP); h.on(27); assertEquals(0, h.left())
+        val h = Harness(); h.on(GAP); h.on(37); assertEquals(0, h.left())
         h.on(3600)
         assertEquals(listOf(Kind.EYE), h.due)
         assertEquals(0.0, h.engine.elapsed, 0.01)
         h.engine.complete(h.now)
         assertEquals(1, h.stats.count(Kind.EYE, Outcome.TAKEN))
-        assertEquals(20, h.stats.records.single().seconds)
+        assertEquals(30, h.stats.records.single().seconds)
         h.on(GAP - 1); assertEquals(1, h.due.size)
     }
 
@@ -61,16 +62,32 @@ class BreakEngineTest {
         assertEquals(Kind.MINDFUL, h.engine.nextKind)
     }
 
-    @Test fun `a break can be snoozed only once and returns`() {
+    @Test fun `a break can be snoozed only once and returns 50 percent longer`() {
         val h = Harness(EngineConfig(snoozeSec = 300)); h.on(GAP); h.engine.snooze(h.now)
         assertEquals(300.0, h.engine.snoozeRemainingSec!!, 0.01)
         assertFalse(h.engine.canSnooze)
         h.on(300)
         assertEquals(listOf(Kind.EYE, Kind.EYE), h.due)
-        assertEquals(20, h.left())
+        assertEquals(45, h.left())
         assertFalse(h.engine.canSnooze)
         h.engine.complete(h.now); h.on(GAP)
         assertTrue(h.engine.canSnooze)
+    }
+
+    @Test fun `pre-break countdown activates inside configured window up to 1 minute`() {
+        val h = Harness(EngineConfig(preBreakPillSec = 30))
+        h.on(GAP - 35)
+        assertNull(h.engine.preBreakRemainingSec)
+        h.on(10)
+        assertEquals(25.0, h.engine.preBreakRemainingSec!!, 0.01)
+        assertTrue(h.engine.canSnoozeUpcoming)
+        h.engine.snoozeUpcoming(h.now)
+        assertTrue(h.engine.snoozed)
+        assertFalse(h.engine.canSnoozeUpcoming)
+
+        val h60 = Harness(EngineConfig(preBreakPillSec = 60))
+        h60.on(GAP - 50)
+        assertEquals(50.0, h60.engine.preBreakRemainingSec!!, 0.01)
     }
 
     @Test fun `on demand and restart`() {
@@ -147,17 +164,17 @@ class CallTest {
     @Test fun `a due break waits for the call to end`() {
         val h = Harness(EngineConfig(smart = true)); h.on(GAP - 10, media = true); h.call(1800)
         assertTrue(h.due.isEmpty()); assertTrue(h.engine.held)
-        h.on(1); assertEquals(20, h.left()); assertFalse(h.engine.held)
+        h.on(1); assertEquals(30, h.left()); assertFalse(h.engine.held)
     }
 
     @Test fun `a call closes an unfinished break, which starts again afterwards`() {
         val h = Harness(); h.on(GAP + 5); h.call(60)
         assertFalse(h.engine.isOnBreak); assertEquals(Kind.EYE, h.engine.pending)
-        h.on(1); assertEquals(20, h.left()); assertTrue(h.engine.canSnooze)
+        h.on(1); assertEquals(30, h.left()); assertTrue(h.engine.canSnooze)
     }
 
     @Test fun `a call ends a finished break as taken`() {
-        val h = Harness(); h.on(GAP + 30); h.call(1)
+        val h = Harness(); h.on(GAP + 40); h.call(1)
         assertEquals(1, h.stats.count(Kind.EYE, Outcome.TAKEN))
     }
 
@@ -186,12 +203,14 @@ class WordsTest {
     }
 
     @Test fun `summary lists skips`() {
-        assertEquals("Skipped today: 2 eye, 1 stretch. This one is a fresh chance.",
-            skippedSummary(DayStats(eyeSkipped = 2, stretchSkipped = 1)))
+        assertEquals(
+            "Skipped today: 2 eye, 1 stretch. This one is a fresh chance.",
+            skippedSummary(DayStats(eyeSkipped = 2, stretchSkipped = 1)),
+        )
     }
 
     @Test fun `snooze label`() {
-        assertEquals("Snooze 5 min", Snooze.label(5))
+        assertEquals("Snooze 5 min · comes back as 45 seconds", Snooze.label(5, 45))
     }
 }
 

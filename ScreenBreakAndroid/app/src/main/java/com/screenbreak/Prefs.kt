@@ -10,7 +10,7 @@ object Prefs {
 
     private val intDefaults = mapOf(
         "breakEveryMinutes" to 20,
-        "eyeSeconds" to 20,
+        "eyeSeconds" to 30,
         "mindfulSeconds" to 60,
         "stretchSeconds" to 120,
         "sessionResetMinutes" to 15,
@@ -18,6 +18,9 @@ object Prefs {
         "windDownLead" to 60,
         "smartIdleSeconds" to 120,
         "snoozeMinutes" to 5,
+        "preBreakPillSeconds" to 30,
+        "holdToSkipSeconds" to 3,
+        "chimeVolume" to 35,
     )
     private val stringDefaults = mapOf(
         "countMode" to "smart",   // "smart" = touch or video, "screen" = screen-on time
@@ -25,7 +28,27 @@ object Prefs {
     private val boolDefaults = mapOf(
         "windDown" to false,
         "startOnBoot" to true,
+        "chimeEnabled" to true,
+        "autoResumeAfterBreak" to false,
     )
+
+    fun ensureDefaults(c: Context) {
+        val prefs = sp(c)
+        if (!prefs.getBoolean("v2Applied", false)) {
+            val e = prefs.edit()
+            if (prefs.contains("eyeSeconds") && prefs.getInt("eyeSeconds", 30) == 20) {
+                e.putInt("eyeSeconds", 30)
+            }
+            e.putBoolean("v2Applied", true).apply()
+        }
+        if (!prefs.getBoolean("v211Applied", false)) {
+            val e = prefs.edit()
+            if (!prefs.contains("preBreakPillSeconds")) {
+                e.putInt("preBreakPillSeconds", 30)
+            }
+            e.putBoolean("v211Applied", true).apply()
+        }
+    }
 
     fun int(c: Context, key: String): Int = sp(c).getInt(key, intDefaults.getValue(key))
     fun bool(c: Context, key: String): Boolean = sp(c).getBoolean(key, boolDefaults.getValue(key))
@@ -59,6 +82,7 @@ object Prefs {
         stretchSec = int(c, "stretchSeconds"),
         sessionResetSec = int(c, "sessionResetMinutes") * 60,
         snoozeSec = int(c, "snoozeMinutes") * 60,
+        preBreakPillSec = int(c, "preBreakPillSeconds"),
         idleSec = int(c, "smartIdleSeconds"),
     )
 }
@@ -106,16 +130,16 @@ object Tips {
     }
 
     fun headline(kind: Kind) = when (kind) {
-        Kind.EYE -> "Great work! Rest those eyes"
-        Kind.MINDFUL -> "You're doing well. Take a mindful minute"
-        Kind.STRETCH -> "Amazing effort! Stretch and grab some water"
+        Kind.EYE -> "30 seconds for your eyes"
+        Kind.MINDFUL -> "A minute for your mind"
+        Kind.STRETCH -> "Two minutes to move and drink water"
     }
 
     /** Shown once the countdown reaches zero. */
     fun finished(kind: Kind) = when (kind) {
-        Kind.EYE -> "Eyes refreshed. Nice one! Tap anywhere to carry on."
-        Kind.MINDFUL -> "Lovely. Tap anywhere when you're ready."
-        Kind.STRETCH -> "Brilliant! Tap anywhere when you're back."
+        Kind.EYE -> "Eyes refreshed. Tap anywhere to carry on."
+        Kind.MINDFUL -> "Nicely done. Tap anywhere when you're ready."
+        Kind.STRETCH -> "Great work. Tap anywhere when you're back."
     }
 
     fun progress(taken: Int) = when (taken) {

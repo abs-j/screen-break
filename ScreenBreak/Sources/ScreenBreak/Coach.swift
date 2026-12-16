@@ -31,6 +31,8 @@ struct CoachContext {
     var recent: [String] = []            // ids shown lately, newest last
     var minutesSinceMove: Int? = nil     // since the last movement break or time away; nil if unknown
     var rotation: Int = 0                // breaks ties so suggestions vary
+    var liked: Set<String> = []
+    var disliked: Set<String> = []
 }
 
 struct Suggestion: Equatable {
@@ -47,8 +49,10 @@ enum Coach {
 
     static func suggest(_ kind: BreakKind, _ c: CoachContext) -> Suggestion {
         let fits = catalog.filter { $0.kind == kind && ($0.hours?.contains(c.hour) ?? true) }
-        let fresh = fits.filter { !c.recent.suffix(recentMemory).contains($0.id) }
-        let pool = fresh.isEmpty ? fits : fresh
+        let acceptable = fits.filter { !c.disliked.contains($0.id) }
+        let usable = acceptable.isEmpty ? fits : acceptable
+        let fresh = usable.filter { !c.recent.suffix(recentMemory).contains($0.id) }
+        let pool = fresh.isEmpty ? usable : fresh
         let needsMove = (c.minutesSinceMove ?? 0) >= sittingTooLong && kind != .stretch
         let slump = (13...16).contains(c.hour)
         let evening = c.hour >= 20 || c.hour < 5
@@ -59,6 +63,7 @@ enum Coach {
             if slump && a.tags.contains(.energize) { s += 2 }
             if evening && a.tags.contains(.calm) { s += 2 }
             if evening && a.tags.contains(.energize) { s -= 3 }
+            if c.liked.contains(a.id) { s += 3 }
             return s
         }
         let best = pool.map(score).max() ?? 0
@@ -72,6 +77,8 @@ enum Coach {
             reason = "A small energy lift for the afternoon dip."
         } else if evening && pick.tags.contains(.calm) {
             reason = "Something calming, since it's getting late."
+        } else if c.liked.contains(pick.id) {
+            reason = "One of your preferred activities."
         }
         return Suggestion(activity: pick, reason: reason)
     }

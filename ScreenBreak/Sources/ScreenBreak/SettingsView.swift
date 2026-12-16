@@ -40,6 +40,15 @@ struct SettingsView: View {
     @AppStorage("snoozeMinutes") private var snoozeMinutes = 5
     @AppStorage("countMode") private var countMode = "smart"
     @AppStorage("waitForPause") private var waitForPause = true
+    @AppStorage("preBreakPillSeconds") private var preBreakPillSeconds = 30
+    @AppStorage("deferFullscreenApps") private var deferFullscreenApps = false
+    @AppStorage("chimeEnabled") private var chimeEnabled = true
+    @AppStorage("chimeVolume") private var chimeVolume = 0.35
+    @AppStorage("autoResumeAfterBreak") private var autoResumeAfterBreak = false
+    @AppStorage("holdToSkipSeconds") private var holdToSkipSeconds = 3.0
+
+    @State private var showClearStatsAlert = false
+    private let chimeTester = ChimePlayer()
 
     private func lengthPicker(_ title: String, _ value: Binding<Int>, _ options: [Int]) -> some View {
         Picker(title, selection: value) {
@@ -83,10 +92,19 @@ struct SettingsView: View {
                 lengthPicker("2. Mind break", $mindfulSeconds, [30, 60, 120, 180, 300])
                 lengthPicker("3. Move and water", $stretchSeconds, [60, 120, 180, 300, 600])
                 Toggle("Wait for a pause in my typing", isOn: $waitForPause)
+                Picker("Pre-break countdown", selection: $preBreakPillSeconds) {
+                    Text("Off").tag(0)
+                    Text("15 seconds before").tag(15)
+                    Text("30 seconds before").tag(30)
+                    Text("45 seconds before").tag(45)
+                    Text("1 minute before").tag(60)
+                }
+                Toggle("Auto-resume when countdown ends", isOn: $autoResumeAfterBreak)
+                Toggle("Also defer during fullscreen apps", isOn: $deferFullscreenApps)
             } header: {
                 Text("Your session")
             } footer: {
-                Text("The three breaks take turns, each with a suggestion picked for the time of day and how long you've been sitting. The menu bar counts down the last minute. With the pause option on, a due break waits until you stop typing for a moment, never more than 90 seconds. During a call, a break waits until the call ends.")
+                Text("The three breaks take turns, each with a suggestion picked for the time of day, how long you've been sitting, and your thumbs-up/down feedback. With auto-resume off, breaks wait for your click once the timer reaches zero.")
             }
             Section {
                 if countMode == "smart" {
@@ -115,21 +133,57 @@ struct SettingsView: View {
                 Text("One notification a night. A consistent bedtime and a dim, cool room are the sleep habits with the best support.")
             }
             Section {
+                Toggle("Soft harmonic break chimes", isOn: $chimeEnabled)
+                if chimeEnabled {
+                    HStack {
+                        Text("Chime volume")
+                        Slider(value: $chimeVolume, in: 0.05...1.0)
+                        Button("Test") {
+                            chimeTester.playStartChime(volume: chimeVolume)
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            } header: {
+                Text("Cues & Sound")
+            } footer: {
+                Text("Gentle synthesized start and completion chimes, generated locally without external audio files.")
+            }
+            Section {
                 Picker("Snooze length", selection: $snoozeMinutes) {
                     ForEach([1, 2, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
                 }
+                Picker("Hold-to-skip duration", selection: $holdToSkipSeconds) {
+                    Text("2 seconds").tag(2.0)
+                    Text("3 seconds").tag(3.0)
+                    Text("5 seconds").tag(5.0)
+                }
             } header: {
-                Text("Snooze")
+                Text("Snooze & Friction")
             } footer: {
-                Text("Each break can be snoozed once, and comes back 50% longer. Skipping takes a 3 second hold and ends your run of breaks in a row.")
+                Text("Each break can be snoozed once, and comes back 50% longer. Skipping requires holding the button and ends your run of breaks in a row.")
             }
-            Section("General") {
+            Section {
                 LaunchAtLoginToggle()
-                Button("Restore defaults") { Prefs.reset() }
+                HStack {
+                    Button("Restore defaults") { Prefs.reset() }
+                    Spacer()
+                    Button("Clear stats", role: .destructive) { showClearStatsAlert = true }
+                }
+            } header: {
+                Text("General & Privacy")
+            } footer: {
+                Text("100% private and local: settings, streaks, and activity feedback stay in ~/Library/Preferences/com.local.screenbreak.plist with zero network requests.")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 760)
+        .frame(width: 460, height: 820)
+        .alert("Clear local stats?", isPresented: $showClearStatsAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear", role: .destructive) { Stats.clearAll() }
+        } message: {
+            Text("This clears your daily break counts, streak, and activity reactions while keeping your settings.")
+        }
     }
 }
 

@@ -1,4 +1,6 @@
+import AppKit
 import CoreAudio
+import CoreGraphics
 import CoreMediaIO
 import Foundation
 
@@ -6,6 +8,37 @@ import Foundation
 /// never listens or looks: macOS only reports whether a device is in use.
 enum CallActivity {
     static func inCall() -> Bool { microphoneInUse() || cameraInUse() }
+
+    static func frontmostAppFullscreen() -> Bool {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication else { return false }
+        if frontApp.processIdentifier == ProcessInfo.processInfo.processIdentifier { return false }
+        if frontApp.bundleIdentifier == "com.apple.finder" { return false }
+
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else {
+            return false
+        }
+
+        let screenFrames = NSScreen.screens.map(\.frame)
+        for info in windows {
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  pid == frontApp.processIdentifier,
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  layer == 0,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: boundsDict) else {
+                continue
+            }
+            for frame in screenFrames {
+                if abs(rect.width - frame.width) <= 2, abs(rect.height - frame.height) <= 2 {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     private static func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
         var a = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
