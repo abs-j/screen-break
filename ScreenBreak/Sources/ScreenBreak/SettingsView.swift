@@ -39,7 +39,7 @@ struct SettingsView: View {
     @AppStorage("smartIdleSeconds") private var smartIdleSeconds = 120
     @AppStorage("snoozeMinutes") private var snoozeMinutes = 5
     @AppStorage("countMode") private var countMode = "smart"
-    @AppStorage("waitForPause") private var waitForPause = true
+    @AppStorage("waitForPause") private var waitForPause = false
     @AppStorage("preBreakPillSeconds") private var preBreakPillSeconds = 30
     @AppStorage("deferFullscreenApps") private var deferFullscreenApps = false
     @AppStorage("chimeEnabled") private var chimeEnabled = true
@@ -198,7 +198,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Every 20 minutes of screen time, a break: 30 seconds for your eyes, then 1 minute for your mind, then 2 minutes to move and drink water. Then round again.", systemImage: "eye")
                 Label("Each break suggests something to do, picked for the time of day and how long you've been sitting.", systemImage: "sparkles")
-                Label("The menu bar counts down the last minute, and the break waits for a pause in your typing.", systemImage: "keyboard")
+                Label("The menu bar counts down the last minute, with a pre-break countdown before your break starts.", systemImage: "bell.badge")
                 Label("Snoozing makes a break longer. Skipping takes a 3 second hold. Build a run of breaks in a row.", systemImage: "flame")
                 Label("Look for the eye icon in your menu bar.", systemImage: "bell")
             }

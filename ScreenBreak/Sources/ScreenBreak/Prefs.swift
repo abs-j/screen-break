@@ -16,7 +16,7 @@ enum Prefs {
         "countMode": "smart",    // "smart" = input or video, "screen" = screen-on time, "active" = input only
         "smartIdleSeconds": 120,
         "snoozeMinutes": 5,
-        "waitForPause": true,    // hold a due break until you pause typing, for up to `pauseGraceSeconds`
+        "waitForPause": false,   // optional: hold a due break until you pause typing, for up to `pauseGraceSeconds`
         "preBreakPillSeconds": 30,
         "deferFullscreenApps": false,
         "chimeEnabled": true,

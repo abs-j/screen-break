@@ -45,7 +45,8 @@ func runSelfTest() -> Bool {
     do { _ = fresh(); Prefs.reset()
         check("defaults: a break every 20 min, 30 s eyes, 1 min mind, 2 min move",
               Prefs.breakEveryMinutes == 20 && Prefs.seconds(.eye) == 30 && Prefs.seconds(.mindful) == 60 && Prefs.seconds(.stretch) == 120)
-        check("smart is the default mode", Prefs.countMode == "smart" && Prefs.smartIdleSeconds == 120 && Prefs.snoozeMinutes == 5) }
+        check("smart is the default mode", Prefs.countMode == "smart" && Prefs.smartIdleSeconds == 120 && Prefs.snoozeMinutes == 5)
+        check("waitForPause is off by default", Prefs.waitForPause == false) }
 
     // MARK: The session
     do { var t = t0; let e = fresh(); var due: [BreakKind] = []; e.onDue = { due.append($0) }
