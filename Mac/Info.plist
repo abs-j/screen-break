@@ -1,0 +1,10 @@
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.screenbreak.fresh</string>
+<key>CFBundleExecutable</key><string>ScreenBreak</string>
+<key>CFBundleName</key><string>ScreenBreak</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>5</string><key>CFBundleShortVersionString</key><string>1.4</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict></plist>

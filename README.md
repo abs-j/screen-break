@@ -1,39 +1,48 @@
-# ScreenBreak
+# ScreenBreak 1.4
 
-A private, local screen break app that helps you rest your eyes, mind and body while you work.
+Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No network, telemetry, account, or device sync. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
 
-Every 20 minutes of real screen time you get a break, rotating **30 seconds for your eyes, 1 minute for your mind, 2 minutes to move and drink water**. Each break suggests something worth doing, picked for the time of day and how long you've been sitting.
+## Use
 
-- **Unobtrusive:** the menu bar counts down the last minute, and a due break waits for a pause in your typing (up to 90 s) so it never cuts you off mid-sentence.
-- **Hard to dodge, kindly:** skipping needs a 3 second hold, a snooze makes the break 50% longer, and you build a run of breaks in a row.
-- **Context-aware coach:** energizers for the afternoon dip, calming ones in the evening, and after an hour without moving even the short breaks get you standing. A breathing pacer guides the mind breaks.
-- **Smart counting:** pauses when you step away, keeps counting while you watch video, holds breaks during calls (mic or camera in use).
-- **Private:** no accounts, no network, no analytics. Everything stays on your device.
+Open ScreenBreak.app and use the clock in the menu bar. This arm64 build is ad hoc signed and not notarized. On Android install ScreenBreak.apk, tap Enable timer, grant display over other apps, then return and tap Enable timer. Android uses an ongoing service notification. After a force stop, reopen ScreenBreak and enable the timer.
 
-| Platform | Folder | Status |
-|---|---|---|
-| macOS 13+ (menu bar app) | [`ScreenBreak/`](ScreenBreak) | 2.0, full feature set above |
-| Android 12+ | [`ScreenBreakAndroid/`](ScreenBreakAndroid) | 1.2, APK in Releases (20 s eye break, no coach yet) |
+Click the Mac menu bar timer and choose Settings, or tap Settings at the top of Android. Reset session restarts the saved interval and cancels snooze without changing the next break, pause status or statistics. Enter whole numbers and Save. Restore defaults fills the fields, then Save confirms. Soft chimes are separate. Preferences stay local. An explicitly saved warning from a previous installation is preserved.
 
-## Download
+| Setting | Default | Range |
+|---|---:|---:|
+| Focus session | 20 min | 1–240 min |
+| Floating countdown warning | 60 sec | 1–60 sec |
+| Eyes | 30 sec | 5–1800 sec |
+| Mind | 60 sec | 5–1800 sec |
+| Move and water | 120 sec | 5–1800 sec |
+| Snooze | 5 min | 1–60 min |
+| Added break time after snooze | 50% | 0–200% |
+| Hold to skip | 3 sec | 1–15 sec |
+| Idle threshold | 120 sec | 10–1800 sec |
 
-From **[Releases](https://github.com/abs-j/screen-break/releases/latest)**:
+The warning occupies the final part of each session. With defaults it appears after 19 active minutes. Changing session length keeps time already worked. A shorter session already due starts at the next active tick. Existing breaks and snoozes keep their remaining time. Completing a break clears outstanding skips. The historical daily count remains visible. One snooze is permitted per break. Breaks close automatically.
 
-- **Mac:** `ScreenBreak-2.0.0.dmg`. Drag it to Applications, then right-click the app and choose Open on first launch (it is not notarized).
-- **Android 12+:** `ScreenBreak-Android-1.2.0.apk`. Open it on your phone and allow the install. Then grant "Display over other apps" in the app. Not on the Play Store.
+Activity is estimated from time since input with a configurable idle threshold. Passive viewing may therefore pause the timer. Android observes touch timing via an overlay, without logging touch contents. Protected windows can suppress overlays. Deferral depends on OS signals. Mac checks the default input device and camera use. Android checks audio mode, recording activity and camera availability. Muted calls, other audio devices and unavailable cameras can give incomplete or false indications.
 
-## Build from source (macOS)
+## Automatic controls
 
-```bash
-cd ScreenBreak
-./build.sh --dmg   # builds build/ScreenBreak.app and dist/ScreenBreak-<version>.dmg
-./test.sh          # simulated-clock self-tests
-```
+On Mac, select Settings or Quick options from the status menu. On Android, use Automatic controls. Video counting, the two-second input pause and five-minute reset start enabled. Full-screen deferral, launch at login or boot and automatic chimes start disabled.
 
-Needs the Swift toolchain (Command Line Tools is enough). The app is signed ad hoc, so on first launch right-click it and choose Open. See [`ScreenBreak/README.md`](ScreenBreak/README.md) for details.
+- Pause for 15, 30 or 60 minutes, or resume early. The timer freezes while paused. Pause is temporary and ends if the process exits.
+- When a break falls due, wait up to 90 active seconds for a two-second gap in key presses on Mac or touches on Android. No typed text is read.
+- After five minutes away, restart the focus interval without advancing the rotation. This respects longer configured idle thresholds and preserves a pending snooze or break.
+- Video detection uses macOS display sleep prevention requests or Android audio marked as movie playback. Some apps prevent sleep for other reasons. Silent or unclassified video can be missed.
+- Presentation mode uses frontmost window bounds on Mac and hidden status bars or attached presentation displays on Android. These are estimates. No screen image is captured. If detection is unreliable use Pause.
+- For login startup, first put the Mac app in Applications, then enable Launch at login and approve it in System Settings if prompted. Android startup requires overlay access and may be restricted by manufacturer power settings.
+- Preview chime works independently of automatic chimes and uses the selected app volume. System mute and media volume still apply.
+- ScreenBreak keeps only the current local day's completed and skipped totals and the consecutive completion count. A skipped break ends the streak. Totals reset at local midnight and the streak carries over. Test notifications do not count. Tips alternate between general and morning, afternoon or evening suggestions.
 
-The suggestions are general wellbeing habits, not medical advice.
+## Build and test
 
-## License
+Run bash mac.sh, bash android.sh and bash test.sh from this folder. Requires Xcode tools, JDK 17 and Android SDK platform 35 with build tools 35.0.0. Set ANDROID_HOME and JAVA_HOME if installed outside Homebrew defaults. Outputs appear in build/. Android generates a local development key in build/local.jks. Keep that file private for upgrades. Rebuilding from the source archive generates a different key, so it cannot update an existing installation signed with the original key. Use a separate secured release key for distribution.
 
-MIT
+Tests exercise the clock logic, not OS sensor behavior, audio or gesture rendering.
+
+## Test break notification
+
+Choose Test break notification in Mac Settings or the macOS status menu or on the Android home screen. Android requires display-over-other-apps access. The preview shows the saved countdown for up to ten seconds. Start shows a five-second sample of the next break. Snooze dismisses the test. An enabled timer continues normally. An Android test started with the timer stopped ends without enabling the timer. Live warnings, breaks and calls take priority.
