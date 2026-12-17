@@ -272,6 +272,12 @@ func runSelfTest() -> Bool {
     do { let liked = Coach.suggest(.eye, CoachContext(hour: 10, liked: ["eye.circles"], disliked: ["eye.far", "eye.blink"]))
         check("coach prioritizes liked and avoids disliked", liked.activity.id == "eye.circles") }
 
+    do { let app = AppDelegate()
+        app.populateMenu()
+        let settings = app.menu.items.first { $0.title == "Settings…" }
+        check("menu includes enabled Settings… option with Cmd+,",
+              settings != nil && settings!.isEnabled && !settings!.isHidden && settings!.action != nil && settings!.keyEquivalent == ",") }
+
     UserDefaults.standard.removePersistentDomain(forName: suite)
     Prefs.reset()
     return ok

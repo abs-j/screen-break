@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     let pill = PreBreakPillController()
     let chimes = ChimePlayer()
     private var item: NSStatusItem!
-    private let menu = NSMenu()
+    let menu = NSMenu()
     private var currentSymbol = ""
     private var demoMode = false   // `--demo eye|mindful|stretch`: show a short break screen for visual checks
     private var settingsWindow: NSWindow?
@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private let snoozeItem = NSMenuItem()
     private let pauseItem = NSMenuItem()
     private let resetItem = NSMenuItem()
+    private let settingsItem = NSMenuItem()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Prefs.registerDefaults()
@@ -163,6 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         item.button?.imagePosition = .imageLeft
 
+        populateMenu()
+        item.menu = menu
+    }
+
+    func populateMenu() {
+        menu.removeAllItems()
         menu.delegate = self
         menu.autoenablesItems = false
         for i in [nextLine, thenLine, streakLine] + statsLines { i.isEnabled = false }
@@ -184,14 +191,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         configure(resetItem, "Restart session", #selector(resetSession))
         configure(pauseItem, "Pause", #selector(togglePause))
         menu.addItem(.separator())
-        menu.addItem(makeItem("Settings…", #selector(openSettings), key: ","))
+        configure(settingsItem, "Settings…", #selector(openSettings), key: ",")
         menu.addItem(makeItem("About ScreenBreak", #selector(openAbout)))
         menu.addItem(makeItem("Quit ScreenBreak", #selector(quit), key: "q"))
-        item.menu = menu
     }
 
-    private func configure(_ i: NSMenuItem, _ title: String, _ action: Selector) {
-        i.title = title; i.action = action; i.target = self; menu.addItem(i)
+    private func configure(_ i: NSMenuItem, _ title: String, _ action: Selector, key: String = "") {
+        i.title = title; i.action = action; i.target = self; i.keyEquivalent = key; menu.addItem(i)
     }
 
     private func makeItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -275,6 +281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // A break resolved elsewhere closes its window.
         if overlay.isShowing && !demoMode && !e.isOnBreak { overlay.dismiss() }
         pauseItem.title = e.paused ? "Resume" : "Pause"
+        settingsItem.isEnabled = true
+        settingsItem.isHidden = false
     }
 
     func menuWillOpen(_ menu: NSMenu) { refresh() }
@@ -298,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     @objc private func openSettings() {
         if settingsWindow == nil {
-            settingsWindow = makeWindow(title: "ScreenBreak Settings", content: SettingsView())
+            settingsWindow = makeWindow(title: "ScreenBreak Settings", content: SettingsView(), resizable: true)
         }
         present(settingsWindow)
     }
@@ -312,10 +320,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         present(welcomeWindow)
     }
 
-    private func makeWindow<V: View>(title: String, content: V) -> NSWindow {
+    private func makeWindow<V: View>(title: String, content: V, resizable: Bool = false) -> NSWindow {
         let w = NSWindow(contentViewController: NSHostingController(rootView: content))
         w.title = title
-        w.styleMask = [.titled, .closable]
+        w.styleMask = resizable ? [.titled, .closable, .resizable] : [.titled, .closable]
+        w.collectionBehavior = [.moveToActiveSpace]
         w.isReleasedWhenClosed = false
         w.center()
         return w
@@ -323,6 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func present(_ w: NSWindow?) {
         NSApp.activate(ignoringOtherApps: true)
+        w?.orderFrontRegardless()
         w?.makeKeyAndOrderFront(nil)
     }
 }

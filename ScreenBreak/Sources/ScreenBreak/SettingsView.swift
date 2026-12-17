@@ -177,7 +177,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 820)
+        .frame(minWidth: 440, idealWidth: 460, maxWidth: 520, minHeight: 520, idealHeight: 680, maxHeight: 820)
         .alert("Clear local stats?", isPresented: $showClearStatsAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { Stats.clearAll() }
