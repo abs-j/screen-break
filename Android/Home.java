@@ -60,6 +60,8 @@ public class Home extends Activity {
                 (dialog,index)->pauseFor(new int[]{15,30,60}[index])).show();
         });
         button(box,"Stop timer","stop");
+        option(box,"journal","Share 30 days of break counts with Life Journal",false);
+        line(box,"The opaque countdown lasts up to 5 seconds. Repeated skips add up to 3 seconds to the hold.",15);
         stats=line(box,"",16);
         TextView anchor=line(box,"Automatic controls",22);
         settings.setOnClickListener(v->root.smoothScrollTo(0,anchor.getTop()-box.getPaddingTop()));

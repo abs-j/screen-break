@@ -57,7 +57,7 @@ public class Rest extends Service {
     int lead,idleMs,holdMs;
     final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->loadTiming();
     void loadTiming(){
-        lead=Timing.read(prefs,1);
+        lead=Math.min(5,Timing.read(prefs,1));
         idleMs=Timing.read(prefs,8)*1000;
         holdMs=Timing.read(prefs,7)*1000;
         c.configure(Timing.read(prefs,0),new int[]{Timing.read(prefs,2),Timing.read(prefs,3),Timing.read(prefs,4)},Timing.read(prefs,5),Timing.read(prefs,6));
@@ -157,11 +157,20 @@ public class Rest extends Service {
         if(demo!=null)status="Notification preview";
         Cycle shown=demo==null?c:demo;
         boolean show=demo!=null || (enabled&&!blocked&&!off&&!idle&&(c.resting||c.warning(lead)));
-        if(face!=null&&(!show||shown!=face.shown||shown.resting!=face.full)){wm.removeViewImmediate(face);face=null;}
+        if(face!=null&&(!show||shown!=face.shown)){wm.removeViewImmediate(face);face=null;}
+        if(face!=null && face.full!=shown.resting){
+            face.full=shown.resting;
+            face.pressed=0;
+            face.hold=0;
+            face.invalidate();
+        }
         if(show&&face==null){
             face=new Face(shown);
-            WindowManager.LayoutParams p=layout(-1,shown.resting?-1:dp(76),shown.resting?WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN:0);
-            if(!shown.resting){p.gravity=Gravity.TOP;p.y=dp(16);}
+            WindowManager.LayoutParams p=layout(-1,-1,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            p.format=PixelFormat.OPAQUE;
+            p.setFitInsetsTypes(0);
+            p.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            face.setBackgroundColor(0xff08131f);
             try{wm.addView(face,p);}catch(RuntimeException ex){face=null;stopSelf();}
         }
     }
@@ -191,7 +200,7 @@ public class Rest extends Service {
         }).start();
     }
     class Face extends View {
-        final boolean full;
+        boolean full;
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int mint=0xff9be3cd,white=0xfff0faf7;
         float w,y;
@@ -203,6 +212,7 @@ public class Rest extends Service {
         void label(String text,float x,float y,float size,int color){
             p.setColor(color);p.setTextSize(size);drawCanvas.drawText(text,x,y-(p.ascent()+p.descent())/2,p);
         }
+        int required(){return Math.min(15000,holdMs+Math.min(3,shown.misses)*1000);}
         Canvas drawCanvas;
         protected void onDraw(Canvas canvas){
             Cycle c=shown;
@@ -211,19 +221,20 @@ public class Rest extends Service {
             double left=Math.max(0,c.left-(now-last)/1000.0);
             float progress=(float)Math.min(1,left/Math.max(1,full?c.duration:lead));
             float scale=Math.min(density,getWidth()/340f);
-            if(full)scale=Math.min(scale,getHeight()/480f);
+            scale=Math.min(scale,getHeight()/480f);
             canvas.scale(scale,scale);
             w=getWidth()/scale;float mid=w/2,hgt=getHeight()/scale;
+            float cy=hgt/2-18;
+            p.setShader(new RadialGradient(mid,cy,hgt*.75f,0xff194443,0xff08131f,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,w,hgt,p);p.setShader(null);
             if(!full){
-                p.setColor(0xff102e32);canvas.drawRoundRect(8,4,w-8,72,34,34,p);
-                label(shown==demo?"Test · "+title():title(),mid-94,25,shown==demo?11:14,white);label(time(left),mid-94,45,14,mint);
-                p.setColor(mint);canvas.drawRoundRect(mid-148,59,mid-148+108*progress,62,2,2,p);
-                label("Start",mid+18,38,16,mint);
-                if(!c.delayed)label("Snooze "+(c.snooze/60)+"m",mid+104,38,14,white);
+                label(shown==demo?"Preview":title(),mid,cy-94,24,white);
+                label(time(left),mid,cy,50,mint);
+                p.setColor(mint);canvas.drawRoundRect(mid-112,cy+50,mid-112+224*progress,cy+54,2,2,p);
+                y=cy+120;
+                label("Start now",mid-76,y,16,mint);
+                if(!c.delayed)label("Snooze "+(c.snooze/60)+"m",mid+76,y,15,white);
             }else{
-                float cy=hgt/2-18;
-                p.setShader(new RadialGradient(mid,cy,hgt*.75f,0xff194443,0xff08131f,Shader.TileMode.CLAMP));
-                canvas.drawRect(0,0,w,hgt,p);p.setShader(null);
                 label(title(),mid,cy-153,28,white);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setStrokeCap(Paint.Cap.ROUND);
                 p.setColor(0x22ffffff);canvas.drawCircle(mid,cy,105,p);
@@ -242,10 +253,10 @@ public class Rest extends Service {
                     drawCanvas=null;postInvalidateOnAnimation();return;
                 }
                 if(!c.delayed)label("Snooze "+(c.snooze/60)+"m",mid-76,y,14,mint);
-                label("Hold to skip",mid+76,y,14,0xffb0c9c6);
+                label("Hold "+(required()/1000)+"s to skip",mid+76,y,14,0xffb0c9c6);
                 p.setColor(0x33ffffff);canvas.drawRoundRect(mid+31,y+16,mid+121,y+19,2,2,p);
                 if(hold!=0){
-                    float f=Math.min(1,(now-hold)/(float)holdMs);p.setColor(mint);
+                    float f=Math.min(1,(now-hold)/(float)required());p.setColor(mint);
                     canvas.drawRoundRect(mid+31,y+16,mid+31+90*f,y+19,2,2,p);
                     if(f>=1){hold=0;post(()->{if(face==this){c.finish(false);touch=SystemClock.elapsedRealtime();render();}});}
                 }
@@ -255,7 +266,7 @@ public class Rest extends Service {
         public boolean onTouchEvent(MotionEvent e){
             float x=(e.getX()/getWidth()-.5f)*w, dy=e.getY()*w/getWidth();
             int hit=full?(Math.abs(dy-y)>28?0:Math.abs(x-76)<62?3:Math.abs(x+76)<62?2:0):
-                (Math.abs(x-18)<36?1:Math.abs(x-104)<49?2:0);
+                (Math.abs(dy-y)>28?0:Math.abs(x+76)<64?1:!shown.delayed&&Math.abs(x-76)<64?2:0);
             if(shown==demo && full)hit=Math.abs(dy-y)<30 && Math.abs(x)<85?2:0;
             if(e.getActionMasked()==0){pressed=hit;if(hit==3)hold=SystemClock.elapsedRealtime();}
             if(hit!=pressed||e.getActionMasked()==3||e.getPointerCount()>1){hold=0;pressed=0;}
@@ -270,7 +281,7 @@ public class Rest extends Service {
                 }
                 hold=0;touch=SystemClock.elapsedRealtime();
                 if(pressed==1){c.start();tone();}
-                if(pressed==2&&!c.delayed)c.postpone();
+                if(pressed==2&&!c.delayed){History.snooze(prefs);c.postpone();}
                 pressed=0;render();
             }
             return true;

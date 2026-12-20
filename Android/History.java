@@ -8,9 +8,23 @@ final class History {
         if(day!=p.getLong("day",-1))
             p.edit().putLong("day",day).putInt("taken",0).putInt("passed",0).apply();
     }
+    static void snooze(SharedPreferences p){
+        check(p);
+        save(p,"snoozed");
+    }
+    private static void save(SharedPreferences p,String kind){
+        long day=LocalDate.now().toEpochDay();
+        String key=kind+day;
+        SharedPreferences.Editor edit=p.edit().putInt(key,p.getInt(key,0)+1);
+        for(String old:p.getAll().keySet()){
+            if(old.matches("(taken|passed|snoozed)[0-9]+") && Long.parseLong(old.replaceAll("[a-z]",""))<day-29) edit.remove(old);
+        }
+        edit.apply();
+    }
     static void record(SharedPreferences p,boolean done){
         check(p);
         String key=done?"taken":"passed";
+        save(p,key);
         p.edit().putInt(key,p.getInt(key,0)+1).putInt("run",done?p.getInt("run",0)+1:0).apply();
     }
     static String summary(SharedPreferences p){
