@@ -1,6 +1,6 @@
 # ScreenBreak
 
-Mac 1.4, Android 1.5.
+Mac 1.4, Android 1.6.
 
 Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No telemetry, account, or device sync. The Mac app makes no network requests. Android makes them only for AI roasts, and only after you save an OpenRouter key. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
 
@@ -30,8 +30,8 @@ Activity is estimated from time since input with a configurable idle threshold. 
 
 Open ScreenBreak, tap **Be present: app shield**, allow usage access and turn on **Shield my chosen apps**.
 
-1. Opening a chosen app shows a shield with a roast about your use of that app and a launch delay.
-2. After the delay you can close the app or continue. Continuing means solving a challenge: math, number series, ordering, a word spelled backwards or a tile pattern. Each one is a different kind in a different place from the last. A wrong tap replaces it.
+1. Opening a chosen app shows an indigo shield that fills in one dot for each minute you have used that app today, with a roast and a launch delay. Pink dots are past your total at this time yesterday. Faint dots are what is left of it.
+2. After the delay you can close the app or continue. Continuing means solving a challenge: math, number series, ordering, a word spelled backwards or a tile pattern. Each one is a different kind from the last, always in the same place. A wrong tap replaces it.
 3. Solving it starts a timed window. A banner counts down the final 30 seconds.
 4. When time is up the shield returns. Stopping earns 10 XP and extends the streak. Continuing resets the streak and uses another daily window. Closing at the first shield earns 5 XP.
 

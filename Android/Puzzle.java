@@ -72,18 +72,4 @@ final class Puzzle {
         for(int i=0;i<out.length;i++)out[i]=s.substring(i,i+1);
         return out;
     }
-    /** Random top left corner in a free area, well away from the previous one. */
-    static int[] spot(Random r,int freeX,int freeY,int[] previous){
-        freeX=Math.max(0,freeX);freeY=Math.max(0,freeY);
-        int[] best=null;
-        double far=-1,enough=Math.hypot(freeX,freeY)*.35;
-        for(int i=0;i<12;i++){
-            int[] s={r.nextInt(freeX+1),r.nextInt(freeY+1)};
-            if(previous==null)return s;
-            double d=Math.hypot(s[0]-previous[0],s[1]-previous[1]);
-            if(d>far){far=d;best=s;}
-            if(far>=enough)break;
-        }
-        return best;
-    }
 }

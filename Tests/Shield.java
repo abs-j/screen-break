@@ -40,15 +40,12 @@ public class Shield {
             int v=Integer.parseInt(t[0])*Integer.parseInt(t[2])+Integer.parseInt(t[4]);
             assert String.join("",p.answer).equals(String.valueOf(v));
         }
-        int[] last=null;
-        for(int i=0;i<2000;i++){
-            int[] s=Puzzle.spot(r,300,900,last);
-            assert s[0]>=0&&s[0]<=300&&s[1]>=0&&s[1]<=900;
-            assert last==null||Math.hypot(s[0]-last[0],s[1]-last[1])>50;
-            last=s;
+        for(int n=1;n<=1440;n++){
+            int c=Gate.columns(n,900,600,95);
+            double cell=900.0/c;
+            assert Math.ceil(n/(double)c)*cell<=600.001&&cell<=95:"dots overflow at "+n;
         }
-        assert Puzzle.spot(r,-5,-5,null)[0]==0;
-        System.out.println("Challenges and placement passed");
+        System.out.println("Challenges and dot layout passed");
         Tally t=new Tally();
         t.event(1,"a",0);t.event(2,"a",60000);t.event(1,"a",60000);t.event(2,"a",120000);
         assert t.opens("a")==1&&t.minutes("a")==2:"moving inside an app is one open";

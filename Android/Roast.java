@@ -19,8 +19,9 @@ final class Roast {
     private static final Random random=new Random();
     private static final Deque<String> recent=new ArrayDeque<>();
     interface Done {void text(String roast,String problem);}
+    interface Numbers {void ready(Usage.Facts facts);}
     /** Calls back once on the main thread, within WAIT, with an AI roast or one built from the same numbers. */
-    static void get(Context c,String app,boolean timeUp,int continues,int streak,Done done){
+    static void get(Context c,String app,boolean timeUp,int continues,int streak,Numbers numbers,Done done){
         Handler main=new Handler(Looper.getMainLooper());
         SharedPreferences prefs=c.getSharedPreferences("local",0);
         boolean[] sent={false};
@@ -33,7 +34,7 @@ final class Roast {
             try{
                 facts=Usage.facts(c,app,timeUp,continues,streak);
                 Usage.Facts ready=facts;
-                main.post(()->known[0]=ready);
+                main.post(()->{known[0]=ready;if(numbers!=null)numbers.ready(ready);});
                 String key=Secret.read(prefs);
                 if(key.isEmpty())problem="No OpenRouter key saved";
                 else text=ask(key,prefs.getString("aiModel",MODEL),facts.describe());

@@ -6,148 +6,136 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
-/** The full screen shield: roast and wait, then a challenge somewhere on the screen. */
+/** The full screen shield: a dot for every minute, a roast and a wait, then a challenge. */
 final class Veil extends FrameLayout {
-    static final int MINT=0xff9be3cd,WHITE=0xfff0faf7,SOFT=0xffb0c9c6,DARK=0xff08131f;
+    static final int INDIGO=0xff2b2a6b,LIGHT=0xffe8e6ff,SOFT=0xffbdbaea,PINK=0xfff0508a;
+    private static final int TILE=0xff3f3e8c;
     interface Choice {void stop();void proceed();}
     private static final Random random=new Random();
     private static int lastKind=-1;
-    private static int[] lastSpot;
     private final Choice choice;
     private final Handler h=new Handler(Looper.getMainLooper());
-    private final LinearLayout page;
-    private final TextView roast,count;
-    private final Button go;
-    private final boolean mayContinue;
-    private LinearLayout panel;
-    private long readyAt;
+    private final String app,proceedLabel;
+    private final TextView headline,caption,roast,go;
+    private final Dots dots;
+    private final long readyAt;
     private final float density=getResources().getDisplayMetrics().density;
     private int dp(int n){return Math.round(n*density);}
 
-    Veil(Context c,String title,String detail,boolean mayContinue,int wait,String proceedLabel,Choice choice){
+    Veil(Context c,String app,String status,boolean mayContinue,int wait,String proceedLabel,Choice choice){
         super(c);
-        this.choice=choice;this.mayContinue=mayContinue;
-        setClickable(true);
-        page=column();page.setGravity(Gravity.CENTER);
-        page.setPadding(dp(28),dp(64),dp(28),dp(48));
+        this.choice=choice;this.app=app;this.proceedLabel=proceedLabel;
+        readyAt=SystemClock.elapsedRealtime()+(mayContinue?wait*1000L:4000);
+        setClickable(true);setBackgroundColor(INDIGO);
+        LinearLayout page=column();
+        page.setPadding(dp(26),dp(60),dp(26),dp(36));
         ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);
-        scroll.addView(page,new ScrollView.LayoutParams(-1,-1));
+        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
         addView(scroll,new LayoutParams(-1,-1));
-        text(page,title,28,WHITE);
-        text(page,detail,15,SOFT);
-        roast=text(page,"Reading your screen time…",21,MINT);
-        roast.setPadding(0,dp(36),0,dp(28));
-        roast.setMinLines(3);roast.setGravity(Gravity.CENTER);
+        text(page,status,14,SOFT,false);
+        headline=text(page,"Counting your minutes…",28,LIGHT,true);
+        headline.setPadding(0,dp(6),0,dp(18));
+        dots=new Dots(c);
+        LinearLayout.LayoutParams area=new LinearLayout.LayoutParams(-1,0,1);
+        dots.setMinimumHeight(dp(140));page.addView(dots,area);
+        caption=text(page," ",13,SOFT,false);
+        caption.setPadding(0,dp(10),0,dp(16));
+        roast=text(page,"Reading your screen time…",19,LIGHT,true);
+        roast.setMinLines(4);
         roast.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        count=text(page,"",42,WHITE);
-        Button stop=button("Close app",true);
-        stop.setOnClickListener(v->choice.stop());
-        page.addView(stop,wide());
-        go=button(proceedLabel,false);
+        page.addView(close(),wide(dp(54),dp(14)));
+        go=text(page,"",16,LIGHT,false);
+        go.setGravity(Gravity.CENTER);go.setLayoutParams(wide(dp(52),dp(4)));
         if(mayContinue){
-            go.setOnClickListener(v->challenge(null));
-            page.addView(go,wide());
-            readyAt=SystemClock.elapsedRealtime()+wait*1000L;
+            go.setOnClickListener(v->{if(SystemClock.elapsedRealtime()>=readyAt)challenge(null);});
             tick.run();
-        }else count.setVisibility(GONE);
+        }else go.setVisibility(GONE);
     }
     private final Runnable tick=new Runnable(){public void run(){
         long left=(readyAt-SystemClock.elapsedRealtime()+999)/1000;
-        go.setEnabled(left<=0);go.setAlpha(left<=0?1:.4f);
-        count.setText(left>0?String.valueOf(left):"");
-        count.setContentDescription(left>0?left+" seconds until you can continue":"");
+        go.setText(left>0?"Continue in "+left:proceedLabel);
+        go.setEnabled(left<=0);go.setTextColor(left>0?SOFT:LIGHT);
         if(left>0)h.postDelayed(this,200);
     }};
+    void facts(Usage.Facts f){
+        int now=f.today,pace=f.yesterdayByNow;
+        headline.setText((now==0?"Under a minute":Roast.many(now,"minute"))+" of "+app+" today");
+        caption.setText(pace==0?(now==0?"None by this time yesterday either":"None by this time yesterday")
+            :now>pace?"Pink is past yesterday's "+pace+" by now"
+            :now==pace?"Level with this time yesterday":"Faint dots are yesterday's "+pace+" by now");
+        // The dots finish filling shortly before Continue unlocks.
+        dots.show(now,pace,Math.max(700,Math.round((readyAt-SystemClock.elapsedRealtime())*.8)));
+    }
     void roast(String text){roast.setText(text);}
-    protected void onSizeChanged(int w,int height,int ow,int oh){
-        super.onSizeChanged(w,height,ow,oh);
-        setBackground(backdrop(height));
-        if(panel!=null&&ow>0)h.post(()->challenge("New layout, new spot."));
-    }
-    private Drawable backdrop(int height){
-        GradientDrawable g=new GradientDrawable();
-        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setGradientRadius(Math.max(1,height*.75f));
-        g.setColors(new int[]{0xff194443,DARK});
-        return g;
-    }
     private LinearLayout column(){
         LinearLayout l=new LinearLayout(getContext());l.setOrientation(LinearLayout.VERTICAL);return l;
     }
-    private TextView text(LinearLayout box,String s,int size,int color){
+    private TextView text(LinearLayout box,String s,int size,int color,boolean bold){
         TextView v=new TextView(getContext());v.setText(s);v.setTextSize(size);v.setTextColor(color);
-        v.setGravity(Gravity.CENTER);v.setPadding(0,dp(4),0,dp(4));
+        if(bold)v.setTypeface(Typeface.create(Typeface.SANS_SERIF,size>=24?700:500,false));
         box.addView(v,new LinearLayout.LayoutParams(-1,-2));return v;
     }
-    private GradientDrawable shape(int fill,int line){
-        GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(14));g.setColor(fill);
-        if(line!=0)g.setStroke(dp(1),line);
-        return g;
+    private GradientDrawable shape(int fill){
+        GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(14));g.setColor(fill);return g;
     }
-    private Button button(String s,boolean strong){
-        Button b=new Button(getContext());b.setText(s);b.setAllCaps(false);b.setTextSize(16);
-        b.setStateListAnimator(null);b.setMinHeight(dp(50));
-        b.setTextColor(strong?DARK:MINT);
-        b.setBackground(shape(strong?MINT:0x11ffffff,strong?0:0x669be3cd));
+    private Button button(String s,int fill,int color){
+        Button b=new Button(getContext());b.setText(s);b.setAllCaps(false);b.setTextSize(17);
+        b.setStateListAnimator(null);b.setTextColor(color);
+        b.setTypeface(Typeface.create(Typeface.SANS_SERIF,700,false));
+        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x55f0508a),shape(fill),null));
         return b;
     }
-    private LinearLayout.LayoutParams wide(){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(12);return p;
+    private Button close(){
+        Button b=button("Close "+app,LIGHT,INDIGO);b.setSingleLine();b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setOnClickListener(v->choice.stop());return b;
     }
-    /** Shows a fresh challenge, of a different kind and in a different place from the last one. */
+    private LinearLayout.LayoutParams wide(int height,int top){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height);p.topMargin=top;return p;
+    }
+    /** Shows a fresh challenge of a different kind from the last one, always in the same place. */
     private void challenge(String note){
         h.removeCallbacksAndMessages(null);
         removeAllViews();
         Puzzle puzzle=Puzzle.next(random,lastKind);
         lastKind=puzzle.kind;
-        TextView head=new TextView(getContext());
-        head.setText(note==null?"Solve this to continue":note);
-        head.setTextSize(17);head.setTextColor(note==null?WHITE:MINT);head.setGravity(Gravity.CENTER);
+        LinearLayout page=column();page.setPadding(dp(26),dp(60),dp(26),dp(36));
+        ScrollView scroll=new ScrollView(getContext());scroll.setFillViewport(true);
+        scroll.addView(page,new ScrollView.LayoutParams(-1,-2));
+        addView(scroll,new LayoutParams(-1,-1));
+        TextView head=text(page,note==null?"Solve this to continue":note,14,SOFT,false);
         head.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
-        LayoutParams top=new LayoutParams(-1,-2,Gravity.TOP);top.topMargin=dp(52);
-        addView(head,top);
-        Button stop=button("Close app",true);
-        stop.setOnClickListener(v->choice.stop());
-        LayoutParams bottom=new LayoutParams(-1,-2,Gravity.BOTTOM);
-        bottom.setMargins(dp(28),0,dp(28),dp(40));
-        addView(stop,bottom);
-        panel=column();
-        panel.setBackground(shape(0xff12302f,0x449be3cd));
-        panel.setPadding(dp(14),dp(12),dp(14),dp(14));
-        text(panel,puzzle.title,14,SOFT);
-        text(panel,puzzle.prompt,puzzle.kind==Puzzle.MEMORY||puzzle.kind==Puzzle.ORDER?16:23,WHITE);
-        TextView typed=text(panel,progress(puzzle),18,MINT);
+        text(page,puzzle.title,28,LIGHT,true).setPadding(0,dp(6),0,0);
+        LinearLayout middle=column();middle.setGravity(Gravity.CENTER);
+        page.addView(middle,new LinearLayout.LayoutParams(-1,0,1));
+        TextView prompt=text(middle,puzzle.prompt,puzzle.kind==Puzzle.MEMORY||puzzle.kind==Puzzle.ORDER?17:30,LIGHT,true);
+        prompt.setGravity(Gravity.CENTER);
+        TextView typed=text(middle,progress(puzzle),22,LIGHT,true);
+        typed.setGravity(Gravity.CENTER);typed.setPadding(0,dp(8),0,dp(16));
         List<Button> tiles=new ArrayList<>();
-        int cell=dp(puzzle.columns==3?58:46);
+        int gap=dp(4),room=getWidth()-dp(52);
+        int cell=Math.min(dp(puzzle.columns==3?84:62),room/puzzle.columns-2*gap);
         LinearLayout row=null;
         for(int i=0;i<puzzle.tiles.length;i++){
             if(i%puzzle.columns==0){
                 row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER);
-                panel.addView(row,new LinearLayout.LayoutParams(-1,-2));
+                middle.addView(row,new LinearLayout.LayoutParams(-1,-2));
             }
             String label=puzzle.tiles[i];
-            Button b=button(puzzle.kind==Puzzle.MEMORY?"":label,false);
-            b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
+            Button b=button(puzzle.kind==Puzzle.MEMORY?"":label,TILE,LIGHT);
+            b.setTextSize(20);b.setPadding(0,0,0,0);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
             if(puzzle.kind==Puzzle.MEMORY)b.setContentDescription("Tile "+label);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(cell,cell);
-            p.setMargins(dp(2),dp(2),dp(2),dp(2));
+            p.setMargins(gap,gap,gap,gap);
             row.addView(b,p);tiles.add(b);
             b.setOnClickListener(v->{
-                if(!puzzle.tap(label)){challenge("Not quite. New challenge, new spot.");return;}
+                if(!puzzle.tap(label)){challenge("Not quite. Here's a new one.");return;}
                 typed.setText(progress(puzzle));
                 if(puzzle.kind==Puzzle.ORDER){b.setEnabled(false);b.setAlpha(.25f);}
                 if(puzzle.kind==Puzzle.MEMORY)flash(b,160);
                 if(puzzle.solved())choice.proceed();
             });
         }
-        int width=Math.min(getWidth()-dp(24),(cell+dp(4))*puzzle.columns+dp(32));
-        panel.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
-        int left=dp(12),above=dp(96),below=dp(104);
-        int[] spot=Puzzle.spot(random,getWidth()-width-2*left,getHeight()-panel.getMeasuredHeight()-above-below,lastSpot);
-        lastSpot=spot;
-        LayoutParams place=new LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT);
-        place.leftMargin=left+spot[0];place.topMargin=above+spot[1];
-        addView(panel,place);
+        page.addView(close(),wide(dp(54),dp(14)));
         if(puzzle.kind==Puzzle.MEMORY){
             for(Button b:tiles)b.setEnabled(false);
             for(int i=0;i<puzzle.answer.length;i++){
@@ -158,13 +146,13 @@ final class Veil extends FrameLayout {
         }
     }
     private void flash(Button b,long ms){
-        b.setBackground(shape(MINT,0));
-        h.postDelayed(()->b.setBackground(shape(0x11ffffff,0x669be3cd)),ms);
+        b.setBackground(shape(PINK));
+        h.postDelayed(()->b.setBackground(shape(TILE)),ms);
     }
     private static String progress(Puzzle p){
         StringBuilder s=new StringBuilder();
         boolean show=p.kind==Puzzle.MATH||p.kind==Puzzle.SERIES||p.kind==Puzzle.WORD;
-        for(int i=0;i<p.answer.length;i++)s.append(i>0?" ":"").append(i>=p.at?"·":show?p.answer[i]:"●");
+        for(int i=0;i<p.answer.length;i++)s.append(i>0?" ":"").append(i>=p.at?"○":show?p.answer[i]:"●");
         return s.toString();
     }
     protected void onDetachedFromWindow(){h.removeCallbacksAndMessages(null);super.onDetachedFromWindow();}

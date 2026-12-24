@@ -18,6 +18,13 @@ final class Gate {
     }
     static int secondsLeft(long now,long until){return (int)Math.max(0,(until-now+999)/1000);}
 
+    /** Fewest columns, so the largest dots, that fit total square cells into the space. */
+    static int columns(int total,int width,int height,float largest){
+        int c=Math.max(1,(int)Math.ceil(width/largest));
+        while(c<total&&Math.ceil(total/(double)c)*(width/(double)c)>height)c++;
+        return c;
+    }
+
     int xp,streak;
     Gate(int xp,int streak){this.xp=xp;this.streak=streak;}
     void stop(boolean timeUp){xp+=timeUp?10:5;if(timeUp)streak++;}

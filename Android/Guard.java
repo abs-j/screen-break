@@ -114,14 +114,12 @@ public class Guard extends Service {
     }
     void show(String app,boolean timeUp,int state){
         int cap=read(prefs,1),used=used(prefs,app),minutes=read(prefs,0);
-        String name=Usage.label(this,app);
-        String title=state==Gate.LOCKED?"Locked for now":state==Gate.CAPPED?"That's all for today":timeUp?"Time's up":"Be present";
-        String detail=state==Gate.LOCKED?name+" opens again at "+clock(prefs.getInt("lockTo",420))
-            :state==Gate.CAPPED?name+": "+used+" of "+cap+" windows used"
-            :timeUp?"Stop here, or take another "+minutes+" min of "+name+"?"+(cap>0?"\n"+(cap-used)+" of "+cap+" windows left today":"")
-            :name+(cap>0?"  ·  "+(cap-used)+" of "+cap+" windows left today":"");
-        if(preview)title="Preview";
-        Veil next=new Veil(this,title,detail,state==Gate.ASK,delay(prefs,app),"Continue for "+minutes+" min",new Veil.Choice(){
+        String windows=cap>0?(cap-used)+" of "+cap+" windows left today":"No daily limit";
+        String status=state==Gate.LOCKED?"Locked until "+clock(prefs.getInt("lockTo",420))
+            :state==Gate.CAPPED?"That's all for today. "+used+" of "+cap+" windows used"
+            :preview?"Preview":timeUp?"Time's up. "+windows:windows;
+        int wait=delay(prefs,app);
+        Veil next=new Veil(this,Usage.label(this,app),status,state==Gate.ASK,wait,"Continue for "+minutes+" min",new Veil.Choice(){
             public void stop(){Guard.this.stop(app,timeUp);}
             public void proceed(){Guard.this.proceed(app,timeUp);}
         });
@@ -129,7 +127,7 @@ public class Guard extends Service {
         try{wm.addView(next,p);}catch(RuntimeException ex){return;}
         veil=next;veiled=app+state;
         audio.requestAudioFocus(focus);
-        Roast.get(this,app,timeUp,used,prefs.getInt("stopStreak",0),(text,problem)->next.roast(text));
+        Roast.get(this,app,timeUp,used,prefs.getInt("stopStreak",0),next::facts,(text,problem)->next.roast(text));
     }
     static String clock(int minutes){return String.format(Locale.ROOT,"%02d:%02d",minutes/60,minutes%60);}
     void score(boolean stopped,boolean timeUp){
@@ -172,10 +170,10 @@ public class Guard extends Service {
         if(banner==null){
             float d=getResources().getDisplayMetrics().density;
             banner=new TextView(this);
-            banner.setTextColor(Veil.WHITE);banner.setTextSize(15);
+            banner.setTextColor(Veil.LIGHT);banner.setTextSize(15);
             banner.setPadding(Math.round(20*d),Math.round(12*d),Math.round(20*d),Math.round(12*d));
             android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
-            g.setColor(0xf0123b3a);g.setCornerRadius(24*d);g.setStroke(Math.round(d),0x669be3cd);
+            g.setColor(Veil.INDIGO);g.setCornerRadius(24*d);g.setStroke(Math.round(d),0x66e8e6ff);
             banner.setBackground(g);
             banner.setOnClickListener(v->{dismissed=app+until;hideBanner();});
             WindowManager.LayoutParams p=layout(-2,-2);

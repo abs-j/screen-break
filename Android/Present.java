@@ -111,7 +111,7 @@ public class Present extends Activity {
             if(apps.isEmpty()){say("Choose an app first");return;}
             result.setText("Reading your screen time…");
             String app=apps.iterator().next();
-            Roast.get(this,app,false,Guard.used(prefs,app),prefs.getInt("stopStreak",0),
+            Roast.get(this,app,false,Guard.used(prefs,app),prefs.getInt("stopStreak",0),null,
                 (text,problem)->result.setText(text+"\n\n"+(problem.isEmpty()?"Written by AI":"Written on this phone. "+problem)));
         });
         result.setTextSize(16);result.setTextColor(0xff9be3cd);result.setPadding(0,24,0,24);box.addView(result);
