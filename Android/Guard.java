@@ -56,6 +56,7 @@ public class Guard extends Service {
             .setContentTitle("Be present").setContentText("Shielding your chosen apps").setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this,2,new Intent(this,Present.class),PendingIntent.FLAG_IMMUTABLE)).build());
         running=true;
+        new Thread(()->Usage.warm(this)).start();
         // Pick up the app that is already open when the service starts.
         seen=System.currentTimeMillis()-3600000;
     }
@@ -68,7 +69,7 @@ public class Guard extends Service {
     }
     final Runnable loop=new Runnable(){public void run(){
         boolean on=prefs.getBoolean("shield",false)&&ready(Guard.this);
-        if(!on&&!preview){stopSelf();return;}
+        if(!on&&!preview&&!Chat.waiting){stopSelf();return;}
         boolean awake=getSystemService(PowerManager.class).isInteractive()&&!getSystemService(KeyguardManager.class).isKeyguardLocked();
         if(awake&&on)track();
         if(!preview)check(awake);
@@ -127,7 +128,7 @@ public class Guard extends Service {
         try{wm.addView(next,p);}catch(RuntimeException ex){return;}
         veil=next;veiled=app+state;
         audio.requestAudioFocus(focus);
-        Roast.get(this,app,timeUp,used,prefs.getInt("stopStreak",0),next::facts,(text,problem)->next.roast(text));
+        Roast.get(this,app,timeUp,used,prefs.getInt("stopStreak",0),next::facts,next::roast);
     }
     static String clock(int minutes){return String.format(Locale.ROOT,"%02d:%02d",minutes/60,minutes%60);}
     void score(boolean stopped,boolean timeUp){

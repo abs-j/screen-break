@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
-/** Keeps the OpenRouter key encrypted with a key that never leaves the phone's keystore. */
+/** Keeps the ChatGPT sign-in and OpenRouter key encrypted with a key that never leaves the phone's keystore. */
 final class Secret {
     private static SecretKey key() throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
@@ -18,17 +18,17 @@ final class Secret {
         }
         return (SecretKey)store.getKey("roast",null);
     }
-    static boolean save(SharedPreferences p,String text){
-        if(text.isEmpty()){p.edit().remove("aiKey").apply();return true;}
+    static boolean save(SharedPreferences p,String slot,String text){
+        if(text.isEmpty()){p.edit().remove(slot).apply();return true;}
         try{
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());
             byte[] body=c.doFinal(text.getBytes(StandardCharsets.UTF_8));
-            p.edit().putString("aiKey",Base64.encodeToString(c.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(body,Base64.NO_WRAP)).apply();
+            p.edit().putString(slot,Base64.encodeToString(c.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(body,Base64.NO_WRAP)).apply();
             return true;
         }catch(Exception e){return false;}
     }
-    static String read(SharedPreferences p){
-        String[] s=p.getString("aiKey","").split(":");
+    static String read(SharedPreferences p,String slot){
+        String[] s=p.getString(slot,"").split(":");
         if(s.length!=2)return "";
         try{
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");

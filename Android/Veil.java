@@ -16,7 +16,7 @@ final class Veil extends FrameLayout {
     private final Choice choice;
     private final Handler h=new Handler(Looper.getMainLooper());
     private final String app,proceedLabel;
-    private final TextView headline,caption,roast,go;
+    private final TextView headline,caption,roast,note,go;
     private final Dots dots;
     private final long readyAt;
     private final float density=getResources().getDisplayMetrics().density;
@@ -43,6 +43,7 @@ final class Veil extends FrameLayout {
         roast=text(page,"Reading your screen time…",19,LIGHT,true);
         roast.setMinLines(4);
         roast.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        note=text(page,"",12,SOFT,false);note.setVisibility(GONE);
         page.addView(close(),wide(dp(54),dp(14)));
         go=text(page,"",16,LIGHT,false);
         go.setGravity(Gravity.CENTER);go.setLayoutParams(wide(dp(52),dp(4)));
@@ -57,16 +58,20 @@ final class Veil extends FrameLayout {
         go.setEnabled(left<=0);go.setTextColor(left>0?SOFT:LIGHT);
         if(left>0)h.postDelayed(this,200);
     }};
-    void facts(Usage.Facts f){
+    void facts(Facts f){
         int now=f.today,pace=f.yesterdayByNow;
-        headline.setText((now==0?"Under a minute":Roast.many(now,"minute"))+" of "+app+" today");
+        headline.setText((now==0?"Under a minute":Facts.many(now,"minute"))+" of "+app+" today");
         caption.setText(pace==0?(now==0?"None by this time yesterday either":"None by this time yesterday")
             :now>pace?"Pink is past yesterday's "+pace+" by now"
             :now==pace?"Level with this time yesterday":"Faint dots are yesterday's "+pace+" by now");
         // The dots finish filling shortly before Continue unlocks.
         dots.show(now,pace,Math.max(700,Math.round((readyAt-SystemClock.elapsedRealtime())*.8)));
     }
-    void roast(String text){roast.setText(text);}
+    void roast(String text,String problem){
+        roast.setText(text);
+        note.setText("Backup line. "+problem);
+        note.setVisibility(problem.isEmpty()?GONE:VISIBLE);
+    }
     private LinearLayout column(){
         LinearLayout l=new LinearLayout(getContext());l.setOrientation(LinearLayout.VERTICAL);return l;
     }

@@ -17,7 +17,8 @@ public class Present extends Activity {
     SharedPreferences prefs;
     LinearLayout delays;
     TextView state;
-    Button overlay,access;
+    Button overlay,access,signIn,signOut,model;
+    TextView chat;
     CheckBox on;
     TextView line(ViewGroup box,String s,int size){
         TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(0xffcdf4ea);
@@ -90,19 +91,24 @@ public class Present extends Activity {
         lock.setOnClickListener(v->prefs.edit().putBoolean("lockout",lock.isChecked()).apply());
         time(box,"From","lockFrom",1320);time(box,"Until","lockTo",420);
         line(box,"AI roasts",22);
-        line(box,"With a key saved, each shield sends OpenRouter the shielded app's name, its minutes and opens today and yesterday, your total phone minutes, windows used, streak and the time. No other app is named. Without a key, roasts are written on this phone from the same numbers.",14);
-        EditText key=new EditText(this);key.setHint(prefs.contains("aiKey")?"Key saved. Enter a new one to replace it":"OpenRouter key");
-        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);box.addView(key);
-        EditText model=new EditText(this);model.setHint(Roast.MODEL);model.setContentDescription("OpenRouter model");
-        model.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        model.setText(prefs.getString("aiModel",Roast.MODEL));box.addView(model);
-        button(box,"Save AI settings",v->{
-            String m=model.getText().toString().trim(),k=key.getText().toString().trim();
-            prefs.edit().putString("aiModel",m.isEmpty()?Roast.MODEL:m).apply();
-            if(!k.isEmpty()&&!Secret.save(prefs,k)){say("The key could not be stored");return;}
-            key.setText("");if(prefs.contains("aiKey"))key.setHint("Key saved. Enter a new one to replace it");
-            say("AI settings saved");
+        line(box,"Sign in to have ChatGPT write your roasts using your own plan. Each shield sends OpenAI your name and goals below, the time and date, your shielded apps by name with their minutes and opens today and over the last week, total phone time, windows used, streak and recent roasts. Apps you have not shielded are never named.",14);
+        chat=line(box,"",16);
+        signIn=button(box,"Continue with ChatGPT",v->{
+            chat.setText("Finish signing in on the browser page, then come back here.");
+            Chat.signIn(getApplicationContext(),problem->{
+                if(!problem.isEmpty()){say(problem);account();return;}
+                account();
+                if(!isFinishing()&&!isDestroyed())new AlertDialog.Builder(this).setTitle("You're using your ChatGPT plan")
+                    .setMessage("Roasts in ScreenBreak now use your ChatGPT plan. Manage usage in your ChatGPT settings, under Usage.").setPositiveButton("Got it",null).show();
+            });
+        });
+        model=button(box,"",v->models());
+        signOut=button(box,"Sign out of ChatGPT",v->new AlertDialog.Builder(this).setTitle("Sign out of ChatGPT?").setItems(new String[]{"Sign out","Sign out and forget this account"},
+            (d,i)->Chat.signOut(getApplicationContext(),i==1,problem->{say(problem.isEmpty()?"Signed out":problem);account();})).setNegativeButton("Cancel",null).show());
+        EditText name=field(box,"Your name",Roast.name(this),InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        EditText goals=field(box,"What you want instead",prefs.getString("goals",Roast.GOALS),InputType.TYPE_TEXT_FLAG_CAP_SENTENCES|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        button(box,"Save name and goals",v->{
+            prefs.edit().putString("name",name.getText().toString().trim()).putString("goals",goals.getText().toString().trim()).apply();say("Saved");
         });
         TextView result=new TextView(this);
         button(box,"Test a roast",v->{
@@ -111,11 +117,32 @@ public class Present extends Activity {
             if(apps.isEmpty()){say("Choose an app first");return;}
             result.setText("Reading your screen time…");
             String app=apps.iterator().next();
-            Roast.get(this,app,false,Guard.used(prefs,app),prefs.getInt("stopStreak",0),null,
-                (text,problem)->result.setText(text+"\n\n"+(problem.isEmpty()?"Written by AI":"Written on this phone. "+problem)));
+            Facts[] seen={null};
+            Roast.get(this,app,false,Guard.used(prefs,app),prefs.getInt("stopStreak",0),f->seen[0]=f,
+                (text,problem)->result.setText(text+"\n\n"+(problem.isEmpty()?"Written by AI":"Backup line. "+problem)+(seen[0]==null?"":"\n\nBased on\n"+seen[0].describe())));
         });
         result.setTextSize(16);result.setTextColor(0xff9be3cd);result.setPadding(0,24,0,24);box.addView(result);
-        button(box,"Remove saved key",v->{Secret.save(prefs,"");key.setHint("OpenRouter key");say("Key removed");});
+        line(box,"Or use an OpenRouter key",18);
+        line(box,"Used only while you are signed out of ChatGPT. It receives the same details.",14);
+        EditText key=new EditText(this);key.setHint(prefs.contains("aiKey")?"Key saved. Enter a new one to replace it":"OpenRouter key");
+        key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);box.addView(key);
+        EditText routed=new EditText(this);routed.setHint(Roast.MODEL);routed.setContentDescription("OpenRouter model");
+        routed.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        routed.setText(prefs.getString("aiModel",Roast.MODEL));box.addView(routed);
+        button(box,"Save OpenRouter settings",v->{
+            String m=routed.getText().toString().trim(),k=key.getText().toString().trim();
+            prefs.edit().putString("aiModel",m.isEmpty()?Roast.MODEL:m).apply();
+            if(!k.isEmpty()&&!Secret.save(prefs,"aiKey",k)){say("The key could not be stored");return;}
+            key.setText("");if(prefs.contains("aiKey"))key.setHint("Key saved. Enter a new one to replace it");
+            say("OpenRouter settings saved");
+        });
+        button(box,"Remove saved key",v->{Secret.save(prefs,"aiKey","");key.setHint("OpenRouter key");say("Key removed");});
+    }
+    EditText field(ViewGroup box,String label,String value,int type){
+        TextView t=line(box,label,15);t.setPadding(0,24,0,0);
+        EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_TEXT|type);e.setText(value);
+        e.setId(View.generateViewId());t.setLabelFor(e.getId());box.addView(e);return e;
     }
     void time(ViewGroup box,String name,String key,int initial){
         Button b=button(box,"",null);
@@ -125,6 +152,23 @@ public class Present extends Activity {
             int t=prefs.getInt(key,initial);
             new TimePickerDialog(this,(p,hour,minute)->{prefs.edit().putInt(key,hour*60+minute).apply();show.run();},t/60,t%60,true).show();
         });
+    }
+    void account(){
+        boolean in=Chat.signedIn(prefs);
+        if(!Chat.waiting)chat.setText(in?"Using ChatGPT plan\n"+prefs.getString("chatEmail",""):"Not signed in to ChatGPT");
+        signIn.setVisibility(in?View.GONE:View.VISIBLE);
+        signOut.setVisibility(in?View.VISIBLE:View.GONE);
+        model.setVisibility(in?View.VISIBLE:View.GONE);model.setText("Model: "+Chat.modelName(prefs));
+    }
+    void models(){
+        try{
+            org.json.JSONArray all=new org.json.JSONArray(prefs.getString("chatModels","[]"));
+            String[] names=new String[all.length()];
+            for(int i=0;i<names.length;i++)names[i]=all.getJSONObject(i).getString("name");
+            new AlertDialog.Builder(this).setTitle("Smaller models answer faster").setItems(names,(d,i)->{
+                prefs.edit().putString("chatModel",all.optJSONObject(i).toString()).apply();account();
+            }).show();
+        }catch(org.json.JSONException damaged){say("Sign in again to load the models");}
     }
     void choose(){
         PackageManager m=getPackageManager();
@@ -167,9 +211,10 @@ public class Present extends Activity {
         overlay.setVisibility(Settings.canDrawOverlays(Present.this)?View.GONE:View.VISIBLE);
         access.setVisibility(Usage.allowed(Present.this)?View.GONE:View.VISIBLE);
         boolean wanted=prefs.getBoolean("shield",false);
-        on.setChecked(wanted);
+        on.setChecked(wanted);account();
         state.setText((!Guard.ready(Present.this)?"Needs permission":wanted&&Guard.running?"Shield on":"Shield off")
-            +"\n"+prefs.getInt("xp",0)+" XP   ·   stopped on time "+prefs.getInt("stopStreak",0)+" in a row");
+            +"\n"+prefs.getInt("xp",0)+" XP   ·   stopped on time "+prefs.getInt("stopStreak",0)+" in a row"
+            +(!prefs.contains("aiLast")?"":prefs.getString("aiLast","").isEmpty()?"\nLast roast written by AI":"\nLast roast was a backup line. "+prefs.getString("aiLast","")));
         handler.postDelayed(this,1000);
     }};
     public void onResume(){super.onResume();fill();if(!Guard.running)Guard.start(this);update.run();}

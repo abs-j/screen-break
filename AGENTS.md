@@ -1,7 +1,7 @@
 # ScreenBreak — Agent Instructions
 
 ## Authoritative Codebase
-- Use the ScreenBreak apps in this repository (Mac v1.4, Android v1.6):
+- Use the ScreenBreak apps in this repository (Mac v1.4, Android v1.7):
   - macOS menu bar app: `Mac/` (bundle ID `local.screenbreak.fresh`, installed at `/Applications/ScreenBreak.app`, opaque dark teal-to-navy radial overlay)
   - Android app: `Android/`
   - Tests: `Tests/`
@@ -14,9 +14,11 @@
 
 ## Android
 - `Rest` is the break timer service. `Guard` is the Be present shield service, `Veil` its screen, `Dots` the minute dots on it, `Present` its settings.
-- `Gate`, `Puzzle` and `Tally` hold shield rules, challenges and usage totals. Keep them free of Android classes so `test.sh` can run them.
+- `Gate`, `Puzzle`, `Tally`, `Facts` and `Oauth` hold shield rules, challenges, usage totals, roast context and sign-in checks. Keep them free of Android classes so `test.sh` can run them.
 - All preferences share one file, `local`. Check for an existing key before adding one: `wait` is already the typing pause option.
-- Roast requests may name only the shielded app, never other installed apps.
+- Roast requests may name only shielded apps, never other installed apps.
+- `Chat` signs in to ChatGPT and calls the public Responses API with the owner's plan. Follow developers.openai.com/siwc/token-sharing-open-source. Never use `chatgpt.com/backend-api` or another app's client ID, and never log tokens.
+- `build/owner/name.txt` (not in git) prefills the owner's name. Keep personal details out of the repo.
 - `./android.sh` builds `build/ScreenBreak.apk`, signed with `build/local.jks` (not in git). Updating an installed copy needs that same key, so in a new worktree copy it from the main checkout's `build/` first.
 
 ## Validation & Build (macOS)

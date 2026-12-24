@@ -128,7 +128,7 @@ public class Home extends Activity {
             Toast.makeText(this,"Tap Save timings to confirm",Toast.LENGTH_SHORT).show();
         });
 
-        line(box,"No accounts. Everything stays on this device unless you add an OpenRouter key for AI roasts.",14);
+        line(box,"No ScreenBreak account. Everything stays on this device unless you sign in to ChatGPT or add an OpenRouter key for AI roasts.",14);
     }
     final Handler handler=new Handler(Looper.getMainLooper());
     final Runnable update=new Runnable(){public void run(){

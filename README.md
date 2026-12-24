@@ -1,8 +1,8 @@
 # ScreenBreak
 
-Mac 1.4, Android 1.6.
+Mac 1.4, Android 1.7.
 
-Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No telemetry, account, or device sync. The Mac app makes no network requests. Android makes them only for AI roasts, and only after you save an OpenRouter key. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
+Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No telemetry, ScreenBreak account, or device sync. The Mac app makes no network requests. Android makes them only for AI roasts, and only after you sign in to ChatGPT or save an OpenRouter key. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
 
 ## Use
 
@@ -44,7 +44,9 @@ Open ScreenBreak, tap **Be present: app shield**, allow usage access and turn on
 
 Windows run on clock time, including while you are in another app. The shield steps aside during calls and timed breaks. It pauses other audio while it is up. Detection uses Android usage events, so a chosen app can be visible for about a second first. Picture in picture and the second app in split screen are not covered.
 
-Roasts use the model in settings through OpenRouter (default `anthropic/claude-haiku-5.5`). Each request sends the shielded app's name, its minutes and opens today and yesterday, total phone minutes, windows used, streak and local time. Other apps are never named. The key is encrypted with the Android keystore. Without a key, or if the reply takes over six seconds, a roast is built on the phone from the same numbers.
+Under Be present, tap **Continue with ChatGPT** to have your own ChatGPT plan write the roasts. This is OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) for locally run apps: you sign in on OpenAI's page in the browser, no API key is needed, and usage counts towards your plan. Manage or revoke it in ChatGPT settings. The newest Sol model is the default, and Model changes it. An OpenRouter key works as an alternative while you are signed out.
+
+Each request sends the name and goals you enter, the time and date, your shielded apps by name with minutes and opens today and over the last seven full days, total phone minutes, windows used, streak and the last 12 roasts so they do not repeat. Apps you have not shielded are never named. The sign-in and key are encrypted with the Android keystore. If there is no sign-in, or the reply takes over 10 seconds, the shield shows a backup line built on the phone and says why.
 
 ## Automatic controls
 
