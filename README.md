@@ -1,6 +1,8 @@
-# ScreenBreak 1.4
+# ScreenBreak
 
-Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No network, telemetry, account, or device sync. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
+Mac 1.4, Android 1.5.
+
+Independent local timers for Apple silicon Macs running macOS 14+ and Android 12+. Both use local.screenbreak.fresh. No telemetry, account, or device sync. The Mac app makes no network requests. Android makes them only for AI roasts, and only after you save an OpenRouter key. Preferences are local. Cycle progress and missed counts live in memory and reset when the app process ends.
 
 ## Use
 
@@ -24,6 +26,26 @@ The warning occupies the final part of each session. With defaults it appears af
 
 Activity is estimated from time since input with a configurable idle threshold. Passive viewing may therefore pause the timer. Android observes touch timing via an overlay, without logging touch contents. Protected windows can suppress overlays. Deferral depends on OS signals. Mac checks the default input device and camera use. Android checks audio mode, recording activity and camera availability. Muted calls, other audio devices and unavailable cameras can give incomplete or false indications.
 
+## Be present (Android)
+
+Open ScreenBreak, tap **Be present: app shield**, allow usage access and turn on **Shield my chosen apps**.
+
+1. Opening a chosen app shows a shield with a roast about your use of that app and a launch delay.
+2. After the delay you can close the app or continue. Continuing means solving a challenge: math, number series, ordering, a word spelled backwards or a tile pattern. Each one is a different kind in a different place from the last. A wrong tap replaces it.
+3. Solving it starts a timed window. A banner counts down the final 30 seconds.
+4. When time is up the shield returns. Stopping earns 10 XP and extends the streak. Continuing resets the streak and uses another daily window. Closing at the first shield earns 5 XP.
+
+| Setting | Default | Range |
+|---|---:|---:|
+| Time per window | 10 min | 1–120 min |
+| Windows per app each day | 5 | 0–50, 0 for no limit |
+| Launch delay | 10 sec | 0–120 sec, or set per app |
+| Lockout hours | off, 22:00–07:00 | any range |
+
+Windows run on clock time, including while you are in another app. The shield steps aside during calls and timed breaks. It pauses other audio while it is up. Detection uses Android usage events, so a chosen app can be visible for about a second first. Picture in picture and the second app in split screen are not covered.
+
+Roasts use the model in settings through OpenRouter (default `anthropic/claude-haiku-5.5`). Each request sends the shielded app's name, its minutes and opens today and yesterday, total phone minutes, windows used, streak and local time. Other apps are never named. The key is encrypted with the Android keystore. Without a key, or if the reply takes over six seconds, a roast is built on the phone from the same numbers.
+
 ## Automatic controls
 
 On Mac, select Settings or Quick options from the status menu. On Android, use Automatic controls. Video counting, the two-second input pause and five-minute reset start enabled. Full-screen deferral, launch at login or boot and automatic chimes start disabled.
@@ -41,7 +63,7 @@ On Mac, select Settings or Quick options from the status menu. On Android, use A
 
 Run bash mac.sh, bash android.sh and bash test.sh from this folder. Requires Xcode tools, JDK 17 and Android SDK platform 35 with build tools 35.0.0. Set ANDROID_HOME and JAVA_HOME if installed outside Homebrew defaults. Outputs appear in build/. Android generates a local development key in build/local.jks. Keep that file private for upgrades. Rebuilding from the source archive generates a different key, so it cannot update an existing installation signed with the original key. Use a separate secured release key for distribution.
 
-Tests exercise the clock logic, not OS sensor behavior, audio or gesture rendering.
+Tests exercise the clock, shield rules, challenges and usage tally, not OS sensor behavior, audio or gesture rendering.
 
 ## Test break notification
 

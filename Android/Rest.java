@@ -9,7 +9,7 @@ import android.view.*;
 import android.provider.Settings;
 import java.util.*;
 public class Rest extends Service {
-    static boolean running;
+    static boolean running,covering;
     static long pausedUntil;
     long lastInput,screenOffAt,checked;
     boolean video,presenting,deviceBusy;
@@ -173,6 +173,7 @@ public class Rest extends Service {
             face.setBackgroundColor(0xff08131f);
             try{wm.addView(face,p);}catch(RuntimeException ex){face=null;stopSelf();}
         }
+        covering=face!=null;
     }
     public void onDestroy(){
         prefs.unregisterOnSharedPreferenceChangeListener(changed);
@@ -180,7 +181,7 @@ public class Rest extends Service {
         getSystemService(CameraManager.class).unregisterAvailabilityCallback(camera);
         if(sensor.isAttachedToWindow())wm.removeView(sensor);
         if(face!=null&&face.isAttachedToWindow())wm.removeView(face);
-        running=false;pausedUntil=0;status="Timer off";super.onDestroy();
+        running=covering=false;pausedUntil=0;status="Timer off";super.onDestroy();
     }
     String title(){return new String[]{"Rest your eyes","Take a breath","Move & hydrate"}[c.index];}
     String time(double v){int s=(int)Math.ceil(v);return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}

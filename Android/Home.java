@@ -50,6 +50,8 @@ public class Home extends Activity {
         Button settings=new Button(this);settings.setText("Settings");settings.setAllCaps(false);bar.addView(settings);
 
         state=line(box,"",17);
+        Button present=new Button(this);present.setText("Be present: app shield");present.setAllCaps(false);box.addView(present);
+        present.setOnClickListener(v->startActivity(new Intent(this,Present.class)));
         button(box,"Enable timer","run");button(box,"Start next break now","now");
         button(box,"Test break notification","test");
         button(box,"Reset session","resetSession");
@@ -126,7 +128,7 @@ public class Home extends Activity {
             Toast.makeText(this,"Tap Save timings to confirm",Toast.LENGTH_SHORT).show();
         });
 
-        line(box,"On this device only. No accounts or network access.",14);
+        line(box,"No accounts. Everything stays on this device unless you add an OpenRouter key for AI roasts.",14);
     }
     final Handler handler=new Handler(Looper.getMainLooper());
     final Runnable update=new Runnable(){public void run(){
@@ -136,6 +138,6 @@ public class Home extends Activity {
         pause.setText(Rest.pausedUntil>SystemClock.elapsedRealtime()?"Resume timer":"Pause timer");
         handler.postDelayed(this,500);
     }};
-    public void onResume(){super.onResume();update.run();}
+    public void onResume(){super.onResume();if(!Guard.running)Guard.start(this);update.run();}
     public void onPause(){handler.removeCallbacks(update);super.onPause();}
 }

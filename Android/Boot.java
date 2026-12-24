@@ -3,6 +3,7 @@ import android.content.*;
 import android.provider.Settings;
 public class Boot extends BroadcastReceiver {
     public void onReceive(Context context,Intent intent){
+        Guard.start(context);
         if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
             && context.getSharedPreferences("local",0).getBoolean("boot",false)
             && Settings.canDrawOverlays(context)){
