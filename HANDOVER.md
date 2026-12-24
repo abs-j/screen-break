@@ -15,9 +15,10 @@ Android 1.7: roasts that are personal, time aware and different each time, writt
 - `./test.sh` passes, including PKCE, ID token signature and the loopback callback.
 - `./android.sh` builds and verifies 1.7.
 - The roast prompt gives varied, accurate lines from sample numbers, run through Codex on the Mac.
+- 1.7 is installed on the user's Galaxy S23. Permissions are kept, the shield service restarted, and there were no crashes.
 
 ## Not verified
-- 1.7 has not run on any device. The phone was disconnected, so it still has 1.6.
+- How the new Be present settings look on the phone. It was locked at install time.
 - The ChatGPT sign-in, model list and a live roast on the phone. The user must complete the sign-in.
 
 ## Known issues
@@ -26,4 +27,4 @@ Android 1.7: roasts that are personal, time aware and different each time, writt
 - Sign in with ChatGPT is a preview, so OpenAI may change it.
 
 ## Next
-Connect the phone, run `adb install -r build/ScreenBreak.apk`, then the user taps Continue with ChatGPT and Test a roast.
+If `adb devices` is empty while the phone is plugged in, run `adb kill-server`. The user opens Be present and taps Continue with ChatGPT and Test a roast.
