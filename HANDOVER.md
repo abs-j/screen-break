@@ -9,7 +9,7 @@ Android 1.7: roasts that are personal, time aware and different each time, writt
 - Each roast gets the name, goals, exact time, today and the last seven full days, one of 12 rotating angles, and the last 12 roasts to avoid.
 - The user chose the "Every minute" look in indigo and rejected moving buttons and puzzles.
 - The user asked for no emulator testing. Test on the phone.
-- Built in ScreenBreak, not the Away launcher. The user plans to remove launch delays from Away.
+- On 26 December 2026 the user reversed this: Away owns launch delays, and all of ScreenBreak's Android features were merged into Away 1.1.0 (`abs-j/away-blocker`, branch `claude/merge-screenbreak`). Make Android changes there. The Mac app stays here.
 
 ## Verified (2026-12-25)
 - `./test.sh` passes, including PKCE, ID token signature and the loopback callback.

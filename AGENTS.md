@@ -3,7 +3,7 @@
 ## Authoritative Codebase
 - Use the ScreenBreak apps in this repository (Mac v1.4, Android v1.7):
   - macOS menu bar app: `Mac/` (bundle ID `local.screenbreak.fresh`, installed at `/Applications/ScreenBreak.app`, opaque dark teal-to-navy radial overlay)
-  - Android app: `Android/`
+  - Android app: `Android/` (retired: its features moved to Away, `abs-j/away-blocker`; make Android changes there)
   - Tests: `Tests/`
 - Keep `/Applications/ScreenBreak.app` as the only ScreenBreak app installed on this Mac (do not keep duplicate builds in other directories).
 
